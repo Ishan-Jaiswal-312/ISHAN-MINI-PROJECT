@@ -5,6 +5,13 @@
 
 ---
 
+## 🔗 Quick Links
+* **GitHub Repository (Source Code):** `https://github.com/Reshma-hash/mini-project`
+* **Live Website (Local Server):** `http://localhost:3000` *(Run `run_node.bat` or `node server.js` with MySQL active on port `3306`)*
+* **Cloud Deployment:** Connect this repo on [Railway](https://railway.app) + MySQL (`db.js` supports `MYSQL*` / `DB_*` environment variables)
+
+---
+
 ## 📋 Project Overview
 
 A full-stack web application (**Node.js + Express + EJS + MySQL**, with Java Servlets/JSP support) for managing daily college bus timetables and event-based campus transportation.
