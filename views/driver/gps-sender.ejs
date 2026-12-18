@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Driver Location Sharing | Smart Campus Transport</title>
+
+    <!-- Leaflet.js (OpenStreetMap, no API key required) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+    <link rel="stylesheet" href="/css/style.css">
+    <style>
+        body { background: var(--bg-page); }
+
+        .driver-panel {
+            max-width: 1120px;
+            margin: 0 auto;
+            padding: 1.5rem 1rem;
+        }
+
+        .driver-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 1rem;
+            padding: 1.5rem 1.75rem;
+            background: #ffffff;
+            border-radius: var(--border-radius-lg);
+            border: 1px solid var(--border-color);
+            margin-bottom: 1.25rem;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .status-row {
+            display: flex;
+            align-items: center;
+            gap: 0.85rem;
+            padding: 1rem 1.25rem;
+            background: #ffffff;
+            border: 1px solid var(--border-color);
+            border-radius: var(--border-radius);
+            margin-bottom: 1rem;
+        }
+
+        #driver-dot {
+            width: 16px; height: 16px;
+            border-radius: 50%;
+            background: #94a3b8;
+            flex-shrink: 0;
+            transition: background 0.3s, box-shadow 0.3s;
+        }
+
+        .gps-control-btn {
+            width: 100%;
+            padding: 1.1rem;
+            font-size: 1.1rem;
+            font-weight: 800;
+            border-radius: var(--border-radius);
+            border: none;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.6rem;
+            transition: background-color 0.2s, transform 0.1s;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+
+        .gps-start {
+            background-color: var(--primary-blue);
+            color: #ffffff;
+        }
+        .gps-start:hover {
+            background-color: var(--primary-blue-hover);
+            transform: translateY(-1px);
+        }
+
+        .gps-stop {
+            background-color: #dc2626;
+            color: #ffffff;
+        }
+        .gps-stop:hover {
+            background-color: #b91c1c;
+            transform: translateY(-1px);
+        }
+
+        /* Large Map Section */
+        .map-wrapper {
+            position: relative;
+            margin-top: 1.25rem;
+            border-radius: var(--border-radius-lg);
+            overflow: hidden;
+            border: 2px solid var(--border-color);
+            box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+            background: #f8fafc;
+        }
+
+        #driver-map {
+            height: 560px;
+            width: 100%;
+            min-height: 480px;
+            background: #e2e8f0;
+            z-index: 1;
+        }
+
+        .map-overlay-bar {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            z-index: 1000;
+            display: flex;
+            gap: 0.5rem;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(4px);
+            padding: 6px 10px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+        }
+
+        .map-tool-btn {
+            background: #ffffff;
+            border: 1px solid var(--border-color);
+            padding: 0.4rem 0.75rem;
+            border-radius: 6px;
+            font-size: 0.82rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+            color: var(--text-primary);
+            transition: all 0.15s;
+        }
+        .map-tool-btn:hover {
+            background: var(--primary-blue);
+            color: #ffffff;
+            border-color: var(--primary-blue);
+        }
+
+        .coord-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+            gap: 0.75rem;
+            margin-top: 1rem;
+        }
+
+        .coord-box {
+            background: #ffffff;
+            border: 1px solid var(--border-color);
+            border-radius: var(--border-radius);
+            padding: 0.85rem 0.5rem;
+            text-align: center;
+            box-shadow: var(--shadow-sm);
+        }
+        .coord-box .label { font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase; font-weight: 700; letter-spacing: 0.05em; }
+        .coord-box .value { font-weight: 800; font-size: 1.05rem; font-family: monospace; color: var(--primary-blue); margin-top: 0.2rem; }
+
+        @media (max-width: 768px) {
+            #driver-map { height: 420px; }
+            .driver-header { flex-direction: column; text-align: center; }
+        }
+    </style>
+</head>
+<body>
+
+<header class="navbar">
+    <div class="nav-brand">
+        <span class="logo-icon">🚌</span>
+        <div>
+            <span>SmartCampus Transport</span>
+            <span class="college-sub">DRIVER TELEMETRY CONSOLE</span>
+        </div>
+    </div>
+    <div class="nav-links">
+        <a href="/timetable" class="nav-link">🕒 Timetable</a>
+        <a href="/logout" class="nav-link">🚪 Sign Out</a>
+    </div>
+</header>
+
+<div class="driver-panel">
+
+    <!-- Permission / Signal Alert Banner -->
+    <div id="gps-permission-alert" class="alert alert-error" style="display: none; margin-bottom: 1rem; border-left: 4px solid #dc2626;">
+        <div style="font-weight: 700; font-size: 0.95rem;">⚠️ Location Permission Notice</div>
+        <div id="gps-permission-text" style="font-size: 0.85rem; margin-top: 0.25rem; line-height: 1.4;">
+            Location access is required to stream live coordinates.
+        </div>
+    </div>
+
+    <!-- Driver Header -->
+    <div class="driver-header">
+        <div style="display: flex; align-items: center; gap: 1rem;">
+            <div style="font-size: 2.75rem; background: #eff6ff; padding: 0.5rem; border-radius: 12px; border: 1px solid #bfdbfe;">👨‍✈️</div>
+            <div>
+                <h1 style="font-size: 1.4rem; font-weight: 800; color: var(--primary-blue); margin: 0;">Live Transit Broadcaster</h1>
+                <p style="font-size: 0.9rem; color: var(--text-secondary); margin: 0.25rem 0 0 0;">
+                    Broadcasting as: <strong><%= driverName || "Driver" %></strong> &bull; KLE Technological University
+                </p>
+            </div>
+        </div>
+        <div style="text-align: right;">
+            <span class="badge badge-success" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">SATELLITE GPS READY</span>
+        </div>
+    </div>
+
+    <div class="grid grid-2" style="gap: 1rem; margin-bottom: 1rem;">
+        <!-- Bus Selection & Driver Phone Match -->
+        <div class="card" style="margin: 0; padding: 1.25rem;">
+            <label class="form-label" for="phoneInput" style="font-weight: 700; margin-bottom: 0.35rem;">
+                📱 Quick Find by Driver Phone Number:
+            </label>
+            <input type="tel" id="phoneInput" class="form-control" placeholder="Type driver phone (e.g. 6360093068 or 9620147378)" oninput="filterBusByPhone(this.value)" style="font-size: 0.95rem; font-weight: 700; margin-bottom: 0.5rem;">
+            <div id="phoneMatchBadge" style="margin-bottom: 0.5rem; font-size: 0.85rem; font-weight: 700; color: #16a34a; display: none;"></div>
+
+            <label class="form-label" for="busSelect" style="font-weight: 700; margin-bottom: 0.35rem;">Or Select Bus Vehicle:</label>
+            <select id="busSelect" class="form-control" style="font-size: 0.95rem; font-weight: 700; padding: 0.65rem;" onchange="onBusSelectChanged()">
+                <% if (allBuses) {
+                    for (let b of allBuses) { %>
+                        <option value="<%= b.bus_id %>" data-phone="<%= b.driver_phone || '' %>" <%= b.bus_id === defaultBusId ? "selected" : "" %>>
+                            🚌 <%= b.bus_number %> — Driver: <%= b.driver_name || "Fleet" %> (📱 <%= b.driver_phone || "No Phone" %>)
+                        </option>
+                <%  }
+                } %>
+            </select>
+        </div>
+
+        <!-- Live Status Bar -->
+        <div class="status-row" style="margin: 0; display: flex; align-items: center;">
+            <div id="driver-dot"></div>
+            <div style="flex: 1;">
+                <div id="driver-status" style="font-weight: 800; font-size: 1rem; color: var(--text-primary);">GPS Inactive</div>
+                <div style="font-size: 0.82rem; color: var(--text-muted);" id="driver-substatus">Click button below to start sharing phone GPS</div>
+            </div>
+            <span id="driver-accuracy" class="badge badge-primary" style="font-size: 0.85rem;">Signal Ready</span>
+        </div>
+    </div>
+
+    <!-- START / STOP Button -->
+    <button class="gps-control-btn gps-start" id="gpsToggleBtn" onclick="toggleGPS()">
+        <span id="btnIcon" style="font-size: 1.3rem;">📡</span>
+        <span id="btnText">Start Sharing Live Location</span>
+    </button>
+
+    <!-- Live Telemetry Grid -->
+    <div class="coord-grid">
+        <div class="coord-box">
+            <div class="label">Latitude</div>
+            <div class="value" id="driver-lat">—</div>
+        </div>
+        <div class="coord-box">
+            <div class="label">Longitude</div>
+            <div class="value" id="driver-lng">—</div>
+        </div>
+        <div class="coord-box">
+            <div class="label">Speed</div>
+            <div class="value" id="driver-speed" style="color: #16a34a;">0 km/h</div>
+        </div>
+        <div class="coord-box">
+            <div class="label">Moved</div>
+            <div class="value" id="driver-distance" style="color: #7c3aed;">0 m</div>
+        </div>
+        <div class="coord-box">
+            <div class="label">Transmitted</div>
+            <div class="value" id="update-count" style="color: var(--primary-blue);">0</div>
+        </div>
+    </div>
+
+    <!-- BIG MAP SECTION -->
+    <div class="map-wrapper" id="driver-map-wrapper">
+        <div class="map-overlay-bar">
+            <button type="button" class="map-tool-btn" onclick="reCenterDriverMap()">
+                🎯 Center My Bus
+            </button>
+            <button type="button" class="map-tool-btn" onclick="toggleMapFullscreen('driver-map-wrapper')">
+                ⛶ Fullscreen
+            </button>
+        </div>
+
+        <div id="driver-map"></div>
+    </div>
+
+</div>
+
+<!-- Proactive Location Prompt Modal -->
+<div id="driverPromptModal" class="modal" style="z-index: 9999;">
+    <div class="modal-content" style="max-width: 460px; text-align: center; padding: 2rem 1.75rem;">
+        <div style="font-size: 3rem; margin-bottom: 0.5rem;">🛰️</div>
+        <h2 style="font-size: 1.35rem; font-weight: 800; color: var(--primary-blue); margin: 0 0 0.4rem 0;">
+            Start Live Location Sharing?
+        </h2>
+        <p style="font-size: 0.9rem; color: var(--text-secondary); line-height: 1.5; margin-bottom: 1.25rem;">
+            Ready to broadcast live coordinates for <strong id="modalBusDisplay" style="color: var(--primary-blue);">Bus Vehicle</strong>? Students and parents will see your exact moving vehicle on their live tracking map.
+        </p>
+
+        <div style="background: #f8fafc; border: 1px solid var(--border-color); border-radius: var(--border-radius); padding: 0.75rem 1rem; margin-bottom: 1.5rem; text-align: left; font-size: 0.82rem; color: var(--text-secondary);">
+            🔒 <strong>Browser Location Notice:</strong><br/>
+            When prompted by your browser, tap <strong>"Allow"</strong> to stream continuous satellite GPS.
+        </div>
+
+        <div style="display: flex; gap: 0.75rem;">
+            <button type="button" class="btn btn-secondary" style="flex: 1;" onclick="dismissDriverPrompt()">
+                Later / Manual
+            </button>
+            <button type="button" class="btn btn-primary" style="flex: 1; font-weight: 800;" onclick="acceptDriverPrompt()">
+                🟢 Start Live Sharing
+            </button>
+        </div>
+    </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="/js/main.js"></script>
+<script src="/js/gps-tracker.js"></script>
+<script>
+    var gpsActive = false;
+
+    function updateModalBusDisplay() {
+        var busSelect = document.getElementById('busSelect');
+        var modalBus = document.getElementById('modalBusDisplay');
+        if (busSelect && modalBus && busSelect.options[busSelect.selectedIndex]) {
+            modalBus.textContent = busSelect.options[busSelect.selectedIndex].text.split('(')[0].trim();
+        }
+    }
+
+    function dismissDriverPrompt() {
+        closeModal('driverPromptModal');
+    }
+
+    function acceptDriverPrompt() {
+        closeModal('driverPromptModal');
+        if (!gpsActive) {
+            toggleGPS();
+        }
+    }
+
+    window.addEventListener('DOMContentLoaded', function() {
+        updateModalBusDisplay();
+        initDriverMap();
+        openModal('driverPromptModal');
+    });
+
+    function toggleGPS() {
+        var btn     = document.getElementById('gpsToggleBtn');
+        var btnIcon = document.getElementById('btnIcon');
+        var btnText = document.getElementById('btnText');
+        var busId   = document.getElementById('busSelect').value;
+
+        var alertEl = document.getElementById('gps-permission-alert');
+        if (alertEl) alertEl.style.display = 'none';
+
+        if (!gpsActive) {
+            if (!navigator.geolocation) {
+                alert('Geolocation is not supported by this browser.');
+                return;
+            }
+
+            if (!driverMap) {
+                initDriverMap();
+            }
+
+            gpsActive = true;
+            btn.className = 'gps-control-btn gps-stop';
+            btnIcon.textContent = '⏹️';
+            btnText.textContent = 'Stop Sharing Location';
+            startSendingGPS(busId);
+        } else {
+            gpsActive = false;
+            btn.className = 'gps-control-btn gps-start';
+            btnIcon.textContent = '📡';
+            btnText.textContent = 'Start Sharing Live Location';
+            stopSendingGPS();
+        }
+    }
+
+    function filterBusByPhone(query) {
+        if (!query) {
+            var badge = document.getElementById('phoneMatchBadge');
+            if (badge) badge.style.display = 'none';
+            return;
+        }
+        var cleanQuery = query.replace(/\D/g, ''); // strip non-digits
+        var select = document.getElementById('busSelect');
+        var badge = document.getElementById('phoneMatchBadge');
+        var matched = false;
+
+        for (var i = 0; i < select.options.length; i++) {
+            var opt = select.options[i];
+            var optPhone = (opt.getAttribute('data-phone') || '').replace(/\D/g, '');
+            if (cleanQuery.length >= 4 && optPhone.includes(cleanQuery)) {
+                select.selectedIndex = i;
+                matched = true;
+                if (badge) {
+                    badge.style.display = 'block';
+                    badge.innerHTML = '✅ Linked Vehicle: <strong>' + opt.text.split('(')[0].trim() + '</strong>';
+                }
+                updateModalBusDisplay();
+                try { localStorage.setItem('driver_saved_busId', opt.value); } catch(e){}
+                if (typeof loadBusLocationOnMap === 'function') {
+                    loadBusLocationOnMap(opt.value);
+                }
+                break;
+            }
+        }
+        if (!matched && badge) {
+            badge.style.display = 'none';
+        }
+    }
+
+    function onBusSelectChanged() {
+        updateModalBusDisplay();
+        var select = document.getElementById('busSelect');
+        if (select && select.value) {
+            try { localStorage.setItem('driver_saved_busId', select.value); } catch(e){}
+            if (typeof loadBusLocationOnMap === 'function') {
+                loadBusLocationOnMap(select.value);
+            }
+        }
+    }
+
+    // Auto-restore previously selected bus for this phone/driver
+    window.addEventListener('DOMContentLoaded', function() {
+        try {
+            var savedId = localStorage.getItem('driver_saved_busId');
+            var select = document.getElementById('busSelect');
+            if (savedId && select) {
+                for (var i = 0; i < select.options.length; i++) {
+                    if (select.options[i].value === savedId) {
+                        select.selectedIndex = i;
+                        updateModalBusDisplay();
+                        break;
+                    }
+                }
+            }
+            if (select && select.value && typeof loadBusLocationOnMap === 'function') {
+                loadBusLocationOnMap(select.value);
+            }
+        } catch(e){}
+    });
+</script>
+</body>
+</html>
