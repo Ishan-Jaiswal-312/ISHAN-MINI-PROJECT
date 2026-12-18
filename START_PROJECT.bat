@@ -21,7 +21,7 @@ REM ---- Step 2: Deploy WAR file to Tomcat ----
 echo.
 echo [2/5] Deploying SmartCampusTransport.war to Tomcat...
 rd /s /q "C:\xampp\tomcat\webapps\SmartCampusTransport" 2>nul
-copy /Y "C:\Structure Enquiry\SmartCampusTransport\target\SmartCampusTransport.war" "C:\xampp\tomcat\webapps\SmartCampusTransport.war" >nul
+copy /Y "%~dp0target\SmartCampusTransport.war" "C:\xampp\tomcat\webapps\SmartCampusTransport.war" >nul
 echo       WAR deployed successfully!
 
 REM ---- Step 3: Start XAMPP MySQL ----
@@ -34,7 +34,7 @@ echo       MySQL started on port 3306.
 REM ---- Step 4: Import database schema ----
 echo.
 echo [4/5] Verifying database (smart_campus_transport)...
-"C:\xampp\mysql\bin\mysql.exe" -u root -e "SOURCE C:/Structure Enquiry/SmartCampusTransport/database/schema.sql;" 2>nul
+"C:\xampp\mysql\bin\mysql.exe" -u root -e "SOURCE %~dp0database/schema.sql;" 2>nul
 if %errorlevel%==0 (
     echo       Database ready!
 ) else (

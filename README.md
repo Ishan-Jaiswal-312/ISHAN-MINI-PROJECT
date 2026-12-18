@@ -1,15 +1,15 @@
-# 🚌 Smart Campus Event Transportation & Dynamic Route Recommendation System
+# 🚌 Mini Project — Smart Campus Event Transportation & Dynamic Route Recommendation System
 
-**KLE Technological University, Hubballi**
-**Mini Project — CSE Department 2026**
+**KLE Technological University**
+**Mini Project — School of CSE (2026)**
 
 ---
 
 ## 📋 Project Overview
 
-A full-stack Java web application for managing event-based campus transportation.
-Students can find their assigned bus and track it live on a GPS map.
-Admins can create events, assign buses (with conflict detection), and handle cancellations with auto-replacement.
+A full-stack web application (**Node.js + Express + EJS + MySQL**, with Java Servlets/JSP support) for managing daily college bus timetables and event-based campus transportation.
+Students can search buses/stops/events, view everyday route schedules (R1–R8), receive instant cancellation/update alerts, and track buses live on a Leaflet GPS map.
+Admins can manage events, buses, schedules (with interval-overlap conflict detection), and handle cancellations with automatic greedy replacement & student notifications.
 
 ---
 
@@ -103,31 +103,39 @@ SmartCampusTransport/
 
 ---
 
-## 🚀 Setup & Run
+## 🚀 Setup & Run (Node.js + Express + MySQL — Primary Portal)
 
 ### Prerequisites
-- Java JDK 11+
-- Apache Maven 3.6+
-- MySQL 8.0+
-- Apache Tomcat 9.x
+- Node.js 18+ (verified on v24)
+- MySQL / MariaDB (e.g., XAMPP MySQL on port `3306`)
 
 ### Step 1: Database Setup
 ```sql
--- Run the schema file in MySQL Workbench or CLI:
-mysql -u root -p < database/schema.sql
+mysql -u root < database/schema.sql
 ```
 
-### Step 2: Build with Maven
+### Step 2: Install Dependencies & Start Server
 ```bash
-cd "C:\Structure Enquiry\SmartCampusTransport"
+npm install
+node server.js
+```
+*(Or double-click `run_node.bat` on Windows.)*
+
+### Step 3: Open the Website
+Open browser: **`http://localhost:3000`**
+
+### Step 4: Run Gate 3 Verification Tests
+```bash
+node gate3-verify.js
+```
+
+---
+
+## ☕ Alternative Java / Tomcat Build (in `src/`)
+```bash
 mvn clean package
 ```
-
-### Step 3: Deploy to Tomcat
-Copy `target/SmartCampusTransport-1.0-SNAPSHOT.war` to Tomcat's `webapps/` folder, then start Tomcat.
-
-### Step 4: Access the Application
-Open browser: `http://localhost:8080/SmartCampusTransport`
+Copy `target/SmartCampusTransport.war` to Tomcat `webapps/` and open `http://localhost:9090/SmartCampusTransport`.
 
 ---
 

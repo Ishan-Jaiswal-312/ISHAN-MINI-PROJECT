@@ -1,11 +1,12 @@
 {
-  "name": "smart-campus-transport-node",
+  "name": "mini-project",
   "version": "1.0.0",
-  "description": "Smart Campus Transportation System - Node.js Express & MySQL Backend",
+  "description": "Mini Project: Smart Campus Event Transportation System - Node.js Express & MySQL Backend",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js"
+    "dev": "node --watch server.js",
+    "test": "node gate3-verify.js"
   },
   "dependencies": {
     "ejs": "^3.1.10",
