@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>College Bus Timetable | KLE Technological University</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <style>
+        .tt-header-card {
+            background: #ffffff;
+            border: 1px solid var(--border-color);
+            border-radius: var(--border-radius-lg);
+            padding: 1.75rem 1.5rem;
+            margin-bottom: 1.5rem;
+            text-align: center;
+            box-shadow: var(--shadow-sm);
+            border-top: 5px solid var(--primary-blue);
+        }
+        .tt-univ-title {
+            font-size: 1.45rem;
+            font-weight: 800;
+            color: var(--primary-blue);
+            margin: 0.35rem 0 0.15rem 0;
+            letter-spacing: -0.01em;
+        }
+        .tt-campus-sub {
+            color: var(--text-secondary);
+            font-size: 0.95rem;
+            font-weight: 600;
+            margin-bottom: 0.75rem;
+        }
+        .tt-banner-title {
+            display: inline-block;
+            background: #dc2626;
+            color: #ffffff;
+            font-weight: 800;
+            font-size: 1.05rem;
+            letter-spacing: 0.05em;
+            padding: 0.35rem 1.25rem;
+            border-radius: var(--border-radius-sm);
+            margin-bottom: 0.35rem;
+        }
+        .tt-days-badge {
+            font-size: 0.9rem;
+            font-weight: 700;
+            color: var(--primary-blue);
+        }
+
+        .route-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-bottom: 1.5rem;
+        }
+        .route-tab-btn {
+            background: #ffffff;
+            border: 1px solid var(--border-color);
+            padding: 0.6rem 1rem;
+            border-radius: var(--border-radius);
+            font-size: 0.875rem;
+            font-weight: 700;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.2s;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+        .route-tab-btn:hover {
+            border-color: var(--primary-blue);
+            color: var(--primary-blue);
+            background: #f8fafc;
+        }
+        .route-tab-btn.active {
+            background: var(--primary-blue);
+            color: #ffffff;
+            border-color: var(--primary-blue);
+            box-shadow: var(--shadow-sm);
+        }
+
+        .master-table th {
+            background-color: #f1f5f9;
+            color: var(--text-primary);
+            font-weight: 700;
+            text-align: center;
+        }
+        .master-table td {
+            text-align: center;
+            vertical-align: middle;
+        }
+        .trip-badge {
+            font-weight: 800;
+            color: #dc2626;
+            font-size: 0.95rem;
+        }
+        .time-badge {
+            font-weight: 700;
+            color: var(--primary-blue);
+            font-size: 0.95rem;
+        }
+        .route-badge-pill {
+            display: inline-block;
+            background: #eff6ff;
+            color: var(--primary-blue);
+            border: 1px solid #bfdbfe;
+            border-radius: var(--border-radius-sm);
+            padding: 0.2rem 0.5rem;
+            font-size: 0.8rem;
+            font-weight: 700;
+            margin: 0.15rem;
+        }
+        .stop-time-chip {
+            background: #f0fdf4;
+            color: #166534;
+            border: 1px solid #bbf7d0;
+            padding: 0.2rem 0.6rem;
+            border-radius: var(--border-radius-sm);
+            font-weight: 700;
+            font-size: 0.875rem;
+        }
+    </style>
+</head>
+<body>
+
+<!-- Navigation Bar -->
+<header class="navbar">
+    <div class="nav-brand">
+        <span class="logo-icon">🚌</span>
+        <div>
+            <span>SmartCampus Transport</span>
+            <span class="college-sub">KLE Technological University</span>
+        </div>
+    </div>
+    <div class="nav-links">
+        <a href="/dashboard" class="nav-link">🏠 Home</a>
+        <a href="/timetable" class="nav-link active">🕒 Bus Timetable</a>
+        <a href="/notifications" class="nav-link">🔔 Alerts</a>
+        <a href="/logout" class="nav-link">🚪 Sign Out</a>
+    </div>
+</header>
+
+<div class="container" style="padding-top: 1.5rem;">
+
+    <!-- University & Official Timetable Header -->
+    <div class="tt-header-card">
+        <div style="font-size: 2.25rem;">🏛️</div>
+        <h1 class="tt-univ-title">KLE Technological University</h1>
+        <div class="tt-campus-sub">Dr. M. S. Sheshgiri Campus, Belagavi</div>
+        <div class="tt-banner-title">COLLEGE BUS TIME TABLE</div>
+        <div class="tt-days-badge">MONDAY TO SATURDAY &bull; REGULAR FLEET SCHEDULE</div>
+    </div>
+
+    <!-- 1. MASTER DAILY TRIPS SCHEDULE (Page 1 of Official Document) -->
+    <div class="card" style="margin-bottom: 2rem;">
+        <div class="card-header" style="border-bottom: 1px solid var(--border-color); padding-bottom: 0.75rem;">
+            <div>
+                <h2 class="card-title" style="font-size: 1.25rem; color: var(--primary-blue);">
+                    📋 Master Daily Trips Schedule (Mon – Sat)
+                </h2>
+                <p style="font-size: 0.85rem; color: var(--text-secondary); margin-top: 0.2rem;">
+                    Daily departure timings from start pick-up points and return trips from college campus.
+                </p>
+            </div>
+            <span class="badge badge-primary">8 Campus Fleet Buses</span>
+        </div>
+
+        <div class="table-container" style="margin-top: 0.5rem;">
+            <table class="table master-table">
+                <thead>
+                    <tr>
+                        <th style="width: 15%;">Trips</th>
+                        <th style="width: 25%;">Starting Time</th>
+                        <th style="width: 40%;">Routes Covered</th>
+                        <th style="width: 20%;">Arrival to College</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><span class="trip-badge">Trip No 01</span></td>
+                        <td>
+                            <div class="time-badge">07.00 AM</div>
+                            <small style="color: var(--text-muted);">(From Start Point)</small>
+                        </td>
+                        <td>
+                            <div>
+                                <span class="route-badge-pill">R1</span>
+                                <span class="route-badge-pill">R2</span>
+                                <span class="route-badge-pill">R3</span>
+                                <span class="route-badge-pill">R4</span>
+                                <span class="route-badge-pill">R5</span>
+                                <span class="route-badge-pill">R6</span>
+                                <span class="route-badge-pill">R7</span>
+                                <span class="route-badge-pill">R8</span>
+                            </div>
+                            <small style="color: #166534; font-weight: 600;">(Pick Up Trips — All 8 Routes)</small>
+                        </td>
+                        <td>
+                            <div class="time-badge" style="color: #16a34a;">07.45 AM</div>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td><span class="trip-badge">Trip No 02</span></td>
+                        <td>
+                            <div class="time-badge">08.00 AM</div>
+                            <small style="color: var(--text-muted);">(From Start Point)</small>
+                        </td>
+                        <td>
+                            <div>
+                                <span class="route-badge-pill">R1</span>
+                                <span class="route-badge-pill">R2</span>
+                                <span class="route-badge-pill">R3</span>
+                                <span class="route-badge-pill">R4</span>
+                                <span class="route-badge-pill">R5</span>
+                                <span class="route-badge-pill">R6</span>
+                            </div>
+                            <small style="color: #166534; font-weight: 600;">(Pick Up Trips — Routes R1 to R6)</small>
+                        </td>
+                        <td>
+                            <div class="time-badge" style="color: #16a34a;">08.45 AM</div>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td><span class="trip-badge">Trip No 03</span></td>
+                        <td>
+                            <div class="time-badge">02.00 PM</div>
+                            <small style="color: var(--text-muted);">(From College Campus)</small>
+                        </td>
+                        <td>
+                            <div>
+                                <span class="route-badge-pill">R1</span>
+                                <span class="route-badge-pill">R2</span>
+                                <span class="route-badge-pill">R3</span>
+                                <span class="route-badge-pill">R4</span>
+                                <span class="route-badge-pill">R5</span>
+                                <span class="route-badge-pill">R6</span>
+                            </div>
+                            <small style="color: #2563eb; font-weight: 600;">(Return Trips)</small>
+                        </td>
+                        <td>
+                            <div class="time-badge">03.00 PM</div>
+                            <small style="color: var(--text-muted);">(Last Drop Point)</small>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td><span class="trip-badge">Trip No 04</span></td>
+                        <td>
+                            <div class="time-badge">05.30 PM</div>
+                            <small style="color: var(--text-muted);">(From College Campus)</small>
+                        </td>
+                        <td>
+                            <div>
+                                <span class="route-badge-pill">R1</span>
+                                <span class="route-badge-pill">R2</span>
+                                <span class="route-badge-pill">R3</span>
+                                <span class="route-badge-pill">R4</span>
+                                <span class="route-badge-pill">R5</span>
+                                <span class="route-badge-pill">R6</span>
+                                <span class="route-badge-pill">R7</span>
+                                <span class="route-badge-pill">R8</span>
+                            </div>
+                            <small style="color: #2563eb; font-weight: 600;">(Evening Return Trips — All 8 Routes)</small>
+                        </td>
+                        <td>
+                            <div class="time-badge">06.30 PM</div>
+                            <small style="color: var(--text-muted);">(Last Drop Point)</small>
+                        </td>
+                    </tr>
+                    <tr style="background-color: #fffbeb;">
+                        <td>
+                            <span class="trip-badge" style="color: #b45309;">Trip No 05</span>
+                            <div style="font-size: 0.75rem; color: #b45309; font-weight: 700;">SATURDAY ONLY</div>
+                        </td>
+                        <td>
+                            <div class="time-badge">02.00 PM</div>
+                            <small style="color: var(--text-muted);">(From College Campus)</small>
+                        </td>
+                        <td>
+                            <div>
+                                <span class="route-badge-pill">R1</span>
+                                <span class="route-badge-pill">R2</span>
+                                <span class="route-badge-pill">R3</span>
+                                <span class="route-badge-pill">R4</span>
+                                <span class="route-badge-pill">R5</span>
+                                <span class="route-badge-pill">R6</span>
+                                <span class="route-badge-pill">R7</span>
+                            </div>
+                            <small style="color: #b45309; font-weight: 600;">(Return Trips ONLY ON SATURDAY)</small>
+                        </td>
+                        <td>
+                            <div class="time-badge">03.00 PM</div>
+                            <small style="color: var(--text-muted);">(Last Drop Point)</small>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 2. ROUTE-WISE PICK UP POINTS & STOP TIMINGS -->
+    <div class="card">
+        <div class="card-header" style="border-bottom: 1px solid var(--border-color); padding-bottom: 0.75rem;">
+            <div>
+                <h2 class="card-title" style="font-size: 1.25rem; color: var(--primary-blue);">
+                    🚏 Pick Up Points & Approximate Timings of Pick Up
+                </h2>
+                <p style="font-size: 0.85rem; color: var(--text-secondary); margin-top: 0.2rem;">
+                    Select any of the 8 campus routes below to view its complete stop list and scheduled pick up times.
+                </p>
+            </div>
+        </div>
+
+        <!-- Route Selector Pills -->
+        <div class="route-tabs" style="margin-top: 1rem;">
+            <% routes.forEach((r, idx) => { %>
+                <button type="button" class="route-tab-btn <%= idx === 0 ? 'active' : '' %>" onclick="showRouteDetails('<%= r.routeNumber %>')">
+                    <strong><%= r.routeNumber %></strong>: <%= r.name %>
+                </button>
+            <% }); %>
+        </div>
+
+        <!-- Route Content Sections -->
+        <% routes.forEach((r, idx) => { %>
+            <div id="route-panel-<%= r.routeNumber %>" class="route-detail-panel" style="<%= idx === 0 ? '' : 'display: none;' %>">
+                <div style="display: flex; justify-content: space-between; align-items: center; background: #f8fafc; border: 1px solid var(--border-color); border-radius: var(--border-radius); padding: 1rem 1.25rem; margin-bottom: 1.25rem; flex-wrap: wrap; gap: 1rem;">
+                    <div>
+                        <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; font-weight: 700;">Assigned Route & Vehicle</div>
+                        <h3 style="font-size: 1.25rem; font-weight: 800; color: var(--primary-blue); margin: 0.2rem 0;">
+                            <%= r.routeNumber %>: <%= r.routeName %>
+                        </h3>
+                        <div style="font-size: 0.875rem; color: var(--text-secondary);">
+                            🚌 <strong>Vehicle:</strong> <%= r.busNumber %> &bull; 
+                            👨‍✈️ <strong>Driver:</strong> <%= r.driverName %> 
+                            <% if (r.driverPhone) { %>(📞 <%= r.driverPhone %>)<% } %>
+                        </div>
+                    </div>
+                    <div>
+                        <a href="/student/search?busId=<%= r.busId %>" class="btn btn-primary" style="font-weight: 700;">
+                            📍 Live Map Tracking
+                        </a>
+                    </div>
+                </div>
+
+                <div class="table-container">
+                    <table class="table">
+                        <thead>
+                            <tr style="background: #f1f5f9;">
+                                <th style="width: 10%;">#</th>
+                                <th style="width: 45%;">Name of the Stop / Pick Up Point</th>
+                                <th style="width: 22%; text-align: center;">Trip No 01</th>
+                                <th style="width: 23%; text-align: center;">Trip No 02</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <% r.stops.forEach((st, sIdx) => { %>
+                                <tr>
+                                    <td>
+                                        <span class="stop-item-badge" style="width: 24px; height: 24px; line-height: 24px; font-size: 0.75rem;">
+                                            <%= sIdx + 1 %>
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <strong style="font-size: 0.95rem; color: var(--text-primary);">
+                                            <%= st.name %>
+                                        </strong>
+                                    </td>
+                                    <td style="text-align: center;">
+                                        <span class="stop-time-chip" style="color: #dc2626; border-color: #fecaca; background: #fef2f2;">
+                                            <%= st.t1 %>
+                                        </span>
+                                    </td>
+                                    <td style="text-align: center;">
+                                        <% if (st.t2 && st.t2 !== '—') { %>
+                                            <span class="stop-time-chip">
+                                                <%= st.t2 %>
+                                            </span>
+                                        <% } else { %>
+                                            <span style="color: var(--text-muted); font-size: 0.85rem;">—</span>
+                                        <% } %>
+                                    </td>
+                                </tr>
+                            <% }); %>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        <% }); %>
+
+    </div>
+
+</div>
+
+<!-- Footer -->
+<footer style="background-color: #ffffff; border-top: 1px solid var(--border-color); padding: 2rem 1rem; text-align: center; color: var(--text-secondary); font-size: 0.85rem; margin-top: 3rem;">
+    <p style="font-weight: 600; color: var(--primary-blue);">KLE Technological University &bull; Dr. M. S. Sheshgiri Campus, Belagavi</p>
+    <p style="margin-top: 0.25rem;">Smart Campus Event Transportation & Daily Fleet Timetable System</p>
+</footer>
+
+<script src="/js/main.js"></script>
+<script>
+function showRouteDetails(routeNum) {
+    // Hide all panels
+    document.querySelectorAll('.route-detail-panel').forEach(function(el) {
+        el.style.display = 'none';
+    });
+    // Remove active state from all buttons
+    document.querySelectorAll('.route-tab-btn').forEach(function(el) {
+        el.classList.remove('active');
+    });
+
+    // Show target panel
+    var target = document.getElementById('route-panel-' + routeNum);
+    if (target) {
+        target.style.display = 'block';
+    }
+
+    // Set active button
+    var activeBtn = Array.from(document.querySelectorAll('.route-tab-btn')).find(function(b) {
+        return b.textContent.includes(routeNum);
+    });
+    if (activeBtn) {
+        activeBtn.classList.add('active');
+    }
+}
+</script>
+</body>
+</html>

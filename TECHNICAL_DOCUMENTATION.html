@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Smart Campus Event Transportation System - Technical Documentation</title>
+    <style>
+        @page {
+            size: A4;
+            margin: 1.5cm;
+            @bottom-right {
+                content: counter(page);
+            }
+        }
+        body {
+            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+            color: #1e293b;
+            line-height: 1.55;
+            font-size: 10pt;
+            background: #ffffff;
+            margin: 0;
+            padding: 0;
+        }
+        .header-box {
+            background: linear-gradient(135deg, #0f2b5c 0%, #1e3a8a 100%);
+            color: #ffffff;
+            padding: 24px 28px;
+            border-radius: 8px;
+            margin-bottom: 24px;
+        }
+        .header-box h1 {
+            font-size: 20pt;
+            font-weight: 800;
+            margin: 0 0 6px 0;
+            letter-spacing: -0.5px;
+        }
+        .header-box p {
+            color: #cbd5e1;
+            font-size: 10.5pt;
+            margin: 0;
+        }
+        .badge {
+            display: inline-block;
+            background: #2563eb;
+            color: white;
+            font-size: 8pt;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 999px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-right: 6px;
+        }
+        .badge-green { background: #16a34a; }
+        .badge-purple { background: #7c3aed; }
+        .badge-amber { background: #d97706; }
+
+        h2 {
+            font-size: 13.5pt;
+            font-weight: 800;
+            color: #0f2b5c;
+            border-bottom: 2px solid #e2e8f0;
+            padding-bottom: 6px;
+            margin-top: 28px;
+            margin-bottom: 12px;
+            page-break-after: avoid;
+        }
+        h3 {
+            font-size: 11pt;
+            font-weight: 700;
+            color: #1e3a8a;
+            margin-top: 16px;
+            margin-bottom: 6px;
+            page-break-after: avoid;
+        }
+        p, li {
+            font-size: 9.5pt;
+            color: #334155;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 12px 0 18px 0;
+            font-size: 8.5pt;
+            page-break-inside: avoid;
+        }
+        th, td {
+            border: 1px solid #cbd5e1;
+            padding: 7px 10px;
+            text-align: left;
+            vertical-align: top;
+        }
+        th {
+            background-color: #f1f5f9;
+            color: #0f2b5c;
+            font-weight: 700;
+        }
+        tr:nth-child(even) td {
+            background-color: #f8fafc;
+        }
+        code {
+            font-family: 'Consolas', 'Courier New', monospace;
+            background-color: #f1f5f9;
+            color: #0f2b5c;
+            padding: 1px 4px;
+            border-radius: 3px;
+            font-size: 8.5pt;
+        }
+        pre {
+            background-color: #0f172a;
+            color: #f8fafc;
+            padding: 10px 14px;
+            border-radius: 6px;
+            font-family: 'Consolas', 'Courier New', monospace;
+            font-size: 8pt;
+            line-height: 1.45;
+            overflow-x: auto;
+            margin: 8px 0 14px 0;
+            page-break-inside: avoid;
+            border: 1px solid #1e293b;
+        }
+        .code-kw { color: #93c5fd; font-weight: bold; }
+        .code-fn { color: #fde68a; }
+        .code-str { color: #86efac; }
+        .code-cm { color: #94a3b8; font-style: italic; }
+
+        .callout {
+            border-left: 4px solid #2563eb;
+            background-color: #eff6ff;
+            padding: 10px 14px;
+            margin: 12px 0;
+            border-radius: 0 6px 6px 0;
+            font-size: 9pt;
+            page-break-inside: avoid;
+        }
+        .callout-purple {
+            border-left-color: #7c3aed;
+            background-color: #f5f3ff;
+        }
+        .callout-green {
+            border-left-color: #16a34a;
+            background-color: #f0fdf4;
+        }
+        .grid-2 {
+            display: flex;
+            gap: 14px;
+        }
+        .grid-2 > div {
+            flex: 1;
+        }
+        .page-break {
+            page-break-before: always;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Header Box -->
+    <div class="header-box">
+        <h1>🚌 Smart Campus Event Transportation System</h1>
+        <p><strong>Technical Reference Manual:</strong> Database Schema, SQL Queries, DSA Algorithms &amp; Operating System Architecture</p>
+        <p style="margin-top: 6px; font-size: 9pt; color: #94a3b8;">
+            KLE Technological University, Hubballi &bull; Department of Computer Science &amp; Engineering
+        </p>
+    </div>
+
+    <!-- Section: Stakeholders -->
+    <h2>1. System Stakeholders &amp; Role-Based Governance</h2>
+    <p>The system is strictly partitioned into three distinct stakeholders to maintain security and operational clarity:</p>
+    <table>
+        <thead>
+            <tr>
+                <th style="width: 18%;">Stakeholder</th>
+                <th style="width: 22%;">Default Login</th>
+                <th>Core Responsibilities &amp; Capabilities</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><strong>🎓 Student</strong></td>
+                <td><code>student1</code> / <code>Student@123</code></td>
+                <td>
+                    Multi-criteria smart transit search (buses, stops, events, routes), view precise arrival timings at intermediate stops, interactive Leaflet.js real-time GPS map tracking, automated cancellation notices, and replacement bus guidance.
+                </td>
+            </tr>
+            <tr>
+                <td><strong>🛡️ Administrator</strong></td>
+                <td><code>admin</code> / <code>Admin@123</code></td>
+                <td>
+                    Full governance over fleet buses (Bus 1, Bus 2, etc.), campus events, route definitions, stop sequences with arrival timings, schedule allocations with automatic conflict detection, bus cancellation, and replacement dispatching.
+                </td>
+            </tr>
+            <tr>
+                <td><strong>🚌 Driver</strong></td>
+                <td><code>driver1</code> / <code>Driver@123</code></td>
+                <td>
+                    Mobile transit console featuring automated onboarding prompt to broadcast live device latitude and longitude coordinates using the HTML5 Geolocation API.
+                </td>
+            </tr>
+        </tbody>
+    </table>
+
+    <!-- Section: Database Tables -->
+    <h2>2. Database Schema &amp; Table Specifications (MySQL)</h2>
+    <p>The database <code>smart_campus_transport</code> comprises 9 structured relational tables designed with referential integrity and performance indexing:</p>
+
+    <table>
+        <thead>
+            <tr>
+                <th style="width: 16%;">Table Name</th>
+                <th style="width: 24%;">Primary Key &amp; Indexes</th>
+                <th style="width: 25%;">Key Attributes</th>
+                <th>Purpose &amp; Description</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><code>users</code></td>
+                <td><code>user_id</code> (PK, Auto-Inc)<br><code>username</code> (UNIQUE)</td>
+                <td><code>username</code>, <code>password</code>, <code>full_name</code>, <code>email</code>, <code>role</code></td>
+                <td>Stores credentials and permissions for Students, Administrators, and Drivers.</td>
+            </tr>
+            <tr>
+                <td><code>buses</code></td>
+                <td><code>bus_id</code> (PK, Auto-Inc)<br><code>bus_number</code> (UNIQUE)</td>
+                <td><code>bus_number</code>, <code>driver_name</code>, <code>driver_phone</code>, <code>status</code></td>
+                <td>Maintains fleet records (Bus 1, Bus 2, etc.). Statuses: <code>AVAILABLE</code>, <code>IN_TRANSIT</code>, <code>CANCELLED</code>. No seat/capacity attributes.</td>
+            </tr>
+            <tr>
+                <td><code>routes</code></td>
+                <td><code>route_id</code> (PK, Auto-Inc)</td>
+                <td><code>route_name</code>, <code>origin</code>, <code>destination</code></td>
+                <td>Defines transit corridors (e.g. CBT to Campus, Kanabargi Route).</td>
+            </tr>
+            <tr>
+                <td><code>stops</code></td>
+                <td><code>stop_id</code> (PK, Auto-Inc)</td>
+                <td><code>stop_name</code>, <code>latitude</code>, <code>longitude</code></td>
+                <td>Geographic coordinates for physical bus stops across Hubballi/Belagavi.</td>
+            </tr>
+            <tr>
+                <td><code>route_stops</code></td>
+                <td><code>route_id, stop_id</code> (Composite PK)</td>
+                <td><code>stop_order</code>, <code>arrival_time</code></td>
+                <td>Ordered sequence of stops for each route, specifying exact stop arrival times (e.g., 07:15 AM, 07:28 AM).</td>
+            </tr>
+            <tr>
+                <td><code>events</code></td>
+                <td><code>event_id</code> (PK, Auto-Inc)</td>
+                <td><code>event_name</code>, <code>event_date</code>, <code>venue</code>, <code>description</code></td>
+                <td>Campus events requiring transit (Hackathon, Sports Meet, Garba Night).</td>
+            </tr>
+            <tr>
+                <td><code>schedules</code></td>
+                <td><code>schedule_id</code> (PK, Auto-Inc)</td>
+                <td><code>event_id</code>, <code>bus_id</code>, <code>route_id</code>, <code>schedule_date</code>, <code>departure_time</code>, <code>arrival_time</code>, <code>status</code></td>
+                <td>Event-bus allocation matrix. Tracks whether a bus is scheduled, completed, or cancelled.</td>
+            </tr>
+            <tr>
+                <td><code>gps_locations</code></td>
+                <td><code>location_id</code> (PK, Auto-Inc)<br><code>bus_id</code> (UNIQUE)</td>
+                <td><code>bus_id</code>, <code>latitude</code>, <code>longitude</code>, <code>speed</code>, <code>timestamp</code></td>
+                <td>Live GPS telemetry streamed from driver devices. Uses <code>bus_id</code> unique key for atomic upserts.</td>
+            </tr>
+            <tr>
+                <td><code>notifications</code></td>
+                <td><code>notification_id</code> (PK, Auto-Inc)</td>
+                <td><code>title</code>, <code>message</code>, <code>type</code>, <code>is_read</code>, <code>created_at</code></td>
+                <td>Broadcast announcements and automated cancellation alerts sent to students.</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <div class="page-break"></div>
+
+    <!-- Section: SQL Queries -->
+    <h2>3. Complete Catalog of SQL Queries (DBMS Engine)</h2>
+    <p>Below is the complete set of JDBC prepared statements executed by the Data Access Objects (DAOs):</p>
+
+    <h3>3.1. Schedule Conflict &amp; Bus Management Queries (ScheduleDAO &amp; BusDAO)</h3>
+    <pre><span class="code-cm">-- Q1: Fetch all active schedules for a specific bus to detect overlaps</span>
+<span class="code-kw">SELECT</span> * <span class="code-kw">FROM</span> schedules 
+<span class="code-kw">WHERE</span> bus_id = ? <span class="code-kw">AND</span> schedule_date = ? <span class="code-kw">AND</span> status != <span class="code-str">'CANCELLED'</span>;
+
+<span class="code-cm">-- Q2: Atomic cancellation of a scheduled bus assignment</span>
+<span class="code-kw">UPDATE</span> schedules <span class="code-kw">SET</span> status = <span class="code-str">'CANCELLED'</span> <span class="code-kw">WHERE</span> schedule_id = ?;
+
+<span class="code-cm">-- Q3: Mark the bus status in fleet register</span>
+<span class="code-kw">UPDATE</span> buses <span class="code-kw">SET</span> status = ? <span class="code-kw">WHERE</span> bus_id = ?;
+
+<span class="code-cm">-- Q4: Retrieve available candidate replacement buses with no ongoing conflicts</span>
+<span class="code-kw">SELECT</span> * <span class="code-kw">FROM</span> buses <span class="code-kw">WHERE</span> status = <span class="code-str">'AVAILABLE'</span> <span class="code-kw">ORDER BY</span> bus_id <span class="code-kw">ASC</span>;
+
+<span class="code-cm">-- Q5: Case-insensitive bus lookup supporting numeric or formatted queries ("1" or "Bus 1")</span>
+<span class="code-kw">SELECT</span> * <span class="code-kw">FROM</span> buses <span class="code-kw">WHERE LOWER</span>(<span class="code-kw">TRIM</span>(bus_number)) = <span class="code-kw">LOWER</span>(?) 
+   <span class="code-kw">OR LOWER</span>(<span class="code-kw">TRIM</span>(bus_number)) = <span class="code-kw">CONCAT</span>(<span class="code-str">'bus '</span>, <span class="code-kw">LOWER</span>(?));</pre>
+
+    <h3>3.2. Route &amp; Individual Stop Arrival Timing Queries (RouteDAO)</h3>
+    <pre><span class="code-cm">-- Q6: Retrieve ordered stops and arrival times for a route (Ordered Sequence)</span>
+<span class="code-kw">SELECT</span> s.stop_id, s.stop_name, s.latitude, s.longitude, rs.stop_order, rs.arrival_time
+<span class="code-kw">FROM</span> stops s
+<span class="code-kw">JOIN</span> route_stops rs <span class="code-kw">ON</span> s.stop_id = rs.stop_id
+<span class="code-kw">WHERE</span> rs.route_id = ?
+<span class="code-kw">ORDER BY</span> rs.stop_order <span class="code-kw">ASC</span>;
+
+<span class="code-cm">-- Q7: Idempotent link between a stop and route with individual arrival timing</span>
+<span class="code-kw">INSERT INTO</span> route_stops (route_id, stop_id, stop_order, arrival_time)
+<span class="code-kw">VALUES</span> (?, ?, ?, ?)
+<span class="code-kw">ON DUPLICATE KEY UPDATE</span> stop_order = ?, arrival_time = ?;
+
+<span class="code-cm">-- Q8: Find all routes passing through a specific stop (for alternative recommendations)</span>
+<span class="code-kw">SELECT</span> r.* <span class="code-kw">FROM</span> routes r
+<span class="code-kw">JOIN</span> route_stops rs <span class="code-kw">ON</span> r.route_id = rs.route_id
+<span class="code-kw">WHERE</span> rs.stop_id = ?;</pre>
+
+    <h3>3.3. Real-Time Telemetry &amp; Multi-Criteria Search (GPSLocationDAO &amp; SearchDAO)</h3>
+    <pre><span class="code-cm">-- Q9: Atomic GPS Upsert to prevent race conditions during concurrent driver streams</span>
+<span class="code-kw">INSERT INTO</span> gps_locations (bus_id, latitude, longitude, speed, timestamp)
+<span class="code-kw">VALUES</span> (?, ?, ?, ?, <span class="code-kw">NOW</span>())
+<span class="code-kw">ON DUPLICATE KEY UPDATE</span> 
+    latitude = <span class="code-kw">VALUES</span>(latitude), 
+    longitude = <span class="code-kw">VALUES</span>(longitude), 
+    speed = <span class="code-kw">VALUES</span>(speed), 
+    timestamp = <span class="code-kw">NOW</span>();
+
+<span class="code-cm">-- Q10: Fetch active event bus coordinates for Leaflet.js real-time student view</span>
+<span class="code-kw">SELECT</span> g.*, b.bus_number, b.driver_name, b.driver_phone
+<span class="code-kw">FROM</span> gps_locations g
+<span class="code-kw">JOIN</span> buses b <span class="code-kw">ON</span> g.bus_id = b.bus_id
+<span class="code-kw">JOIN</span> schedules s <span class="code-kw">ON</span> s.bus_id = b.bus_id
+<span class="code-kw">WHERE</span> s.event_id = ? <span class="code-kw">AND</span> s.status != <span class="code-str">'CANCELLED'</span>;
+
+<span class="code-cm">-- Q11: Substring search across stops for the student multi-criteria engine</span>
+<span class="code-kw">SELECT</span> * <span class="code-kw">FROM</span> stops <span class="code-kw">WHERE LOWER</span>(stop_name) <span class="code-kw">LIKE LOWER</span>(?);
+
+<span class="code-cm">-- Q12: Substring search across campus event names and venues</span>
+<span class="code-kw">SELECT</span> * <span class="code-kw">FROM</span> events <span class="code-kw">WHERE LOWER</span>(event_name) <span class="code-kw">LIKE LOWER</span>(?) <span class="code-kw">OR LOWER</span>(venue) <span class="code-kw">LIKE LOWER</span>(?);</pre>
+
+    <div class="page-break"></div>
+
+    <!-- Section: DSA Algorithms -->
+    <h2>4. Data Structures &amp; Algorithms (DSA Engine)</h2>
+
+    <h3>4.1. Algorithm 1: Interval Scheduling Conflict Detection</h3>
+    <div class="callout">
+        <strong>Problem Solved:</strong> Prevents double-booking a single bus across simultaneous events (e.g. assigning Bus 5 to both Garba Night and Hackathon at the same date and time).
+    </div>
+    <p>
+        <strong>Mathematical Formulation:</strong> Two time intervals $[s_1, e_1]$ and $[s_2, e_2]$ on the same calendar date conflict if and only if:
+        <br>
+        <code>Conflict = (s1 == s2) OR (max(s1, s2) &lt; min(e1, e2))</code>
+    </p>
+    <pre><span class="code-cm">// Implemented in com.smartcampus.dsa.ScheduleConflictDetector</span>
+<span class="code-kw">public boolean</span> <span class="code-fn">hasConflict</span>(String start1, String end1, String start2, String end2) {
+    <span class="code-kw">int</span> s1 = parseToMinutes(start1);
+    <span class="code-kw">int</span> e1 = parseToMinutes(end1);
+    <span class="code-kw">int</span> s2 = parseToMinutes(start2);
+    <span class="code-kw">int</span> e2 = parseToMinutes(end2);
+
+    <span class="code-kw">if</span> (s1 == s2) <span class="code-kw">return true</span>; <span class="code-cm">// Exact departure collision</span>
+    <span class="code-kw">if</span> (e1 &lt;= s1) e1 = s1 + 60;   <span class="code-cm">// Normalize missing or boundary end times</span>
+    <span class="code-kw">if</span> (e2 &lt;= s2) e2 = s2 + 60;
+
+    <span class="code-kw">return</span> Math.max(s1, s2) &lt; Math.min(e1, e2); <span class="code-cm">// Open interval intersection</span>
+}</pre>
+    <p>
+        <strong>Time Complexity:</strong> $\mathcal{O}(N)$ where $N$ is the number of schedules assigned to the bus.<br>
+        <strong>Space Complexity:</strong> $\mathcal{O}(1)$ auxiliary storage.
+    </p>
+
+    <h3>4.2. Algorithm 2: Breadth-First Search (BFS) for Alternative Route Recommendation</h3>
+    <div class="callout callout-green">
+        <strong>Problem Solved:</strong> When a bus is cancelled and no immediate replacement is assigned, BFS traverses the transit graph to find neighboring routes passing within 2 hops of the student's stop.
+    </div>
+    <p>
+        <strong>Graph Modeling:</strong> Transit stops form vertices $V$. Direct bus route segments between consecutive stops form bidirectional edges $E$. The graph is stored as an Adjacency List using <code>Map&lt;Integer, List&lt;Integer&gt;&gt;</code>.
+    </p>
+    <pre><span class="code-cm">// Implemented in com.smartcampus.dsa.RouteGraph</span>
+<span class="code-kw">public</span> List&lt;Integer&gt; <span class="code-fn">findNearbyStops</span>(<span class="code-kw">int</span> startStopId, <span class="code-kw">int</span> maxHops) {
+    List&lt;Integer&gt; result = <span class="code-kw">new</span> ArrayList&lt;&gt;();
+    Set&lt;Integer&gt; visited = <span class="code-kw">new</span> HashSet&lt;&gt;();
+    Queue&lt;<span class="code-kw">int</span>[]&gt; queue = <span class="code-kw">new</span> LinkedList&lt;&gt;(); <span class="code-cm">// [stopId, currentHop]</span>
+
+    queue.offer(<span class="code-kw">new int</span>[]{startStopId, 0});
+    visited.add(startStopId);
+
+    <span class="code-kw">while</span> (!queue.isEmpty()) {
+        <span class="code-kw">int</span>[] curr = queue.poll();
+        <span class="code-kw">int</span> stopId = curr[0];
+        <span class="code-kw">int</span> hop = curr[1];
+
+        <span class="code-kw">if</span> (hop &gt; 0) result.add(stopId);
+        <span class="code-kw">if</span> (hop &gt;= maxHops) <span class="code-kw">continue</span>;
+
+        <span class="code-kw">for</span> (<span class="code-kw">int</span> neighbor : adjacencyList.getOrDefault(stopId, Collections.emptyList())) {
+            <span class="code-kw">if</span> (!visited.contains(neighbor)) {
+                visited.add(neighbor);
+                queue.offer(<span class="code-kw">new int</span>[]{neighbor, hop + 1});
+            }
+        }
+    }
+    <span class="code-kw">return</span> result;
+}</pre>
+    <p>
+        <strong>Time Complexity:</strong> $\mathcal{O}(V + E)$ where $V$ is total stops and $E$ is transit links.<br>
+        <strong>Space Complexity:</strong> $\mathcal{O}(V)$ for visited set and FIFO traversal queue.
+    </p>
+
+    <h3>4.3. Algorithm 3: Greedy Linear Search with Conflict Filtering</h3>
+    <div class="callout callout-amber">
+        <strong>Problem Solved:</strong> Auto-dispatches the first conflict-free replacement bus when a vehicle is cancelled.
+    </div>
+    <pre><span class="code-cm">// Implemented in com.smartcampus.dsa.ReplacementBusFinder</span>
+<span class="code-kw">for</span> (Bus candidate : busDAO.getAvailableBuses()) {
+    <span class="code-kw">if</span> (candidate.getBusId() == cancelledBusId) <span class="code-kw">continue</span>;
+    <span class="code-kw">boolean</span> busy = conflictDetector.busHasConflict(
+        candidate.getBusId(), targetDate, depTime, arrTime, scheduleDAO
+    );
+    <span class="code-kw">if</span> (!busy) <span class="code-kw">return</span> candidate; <span class="code-cm">// First available match</span>
+}</pre>
+
+    <div class="page-break"></div>
+
+    <!-- Section: OS Concepts -->
+    <h2>5. Operating System (OS) Architecture &amp; Concurrency</h2>
+
+    <h3>5.1. Producer-Consumer Architecture with Blocking Queue</h3>
+    <div class="callout callout-purple">
+        <strong>Problem Solved:</strong> High-frequency GPS telemetry packets from multiple buses streaming concurrently can overwhelm the database. The Producer-Consumer pattern buffers incoming telemetry and decouples the HTTP network layer from disk I/O.
+    </div>
+    <ul>
+        <li><strong>Producer:</strong> The driver's HTTP POST request to <code>/gps</code> validates coordinates and pushes the telemetry item to a thread-safe <code>LinkedBlockingQueue&lt;GPSLocation&gt;</code> in $\mathcal{O}(1)$ time.</li>
+        <li><strong>Consumer:</strong> A dedicated background daemon thread (<code>GPSUpdateThread</code>) continuously takes coordinates from the queue using blocking operations (<code>take()</code>) and writes them to MySQL.</li>
+    </ul>
+
+    <pre><span class="code-cm">// Implemented in com.smartcampus.os.GPSUpdateThread</span>
+<span class="code-kw">public class</span> GPSUpdateThread <span class="code-kw">extends</span> Thread {
+    <span class="code-kw">private static final</span> BlockingQueue&lt;GPSLocation&gt; queue = <span class="code-kw">new</span> LinkedBlockingQueue&lt;&gt;();
+    <span class="code-kw">private volatile boolean</span> running = <span class="code-kw">true</span>;
+
+    <span class="code-kw">public static void</span> <span class="code-fn">enqueueLocation</span>(GPSLocation loc) {
+        queue.offer(loc); <span class="code-cm">// Non-blocking producer call</span>
+    }
+
+    <span class="code-kw">public void</span> <span class="code-fn">run</span>() {
+        <span class="code-kw">while</span> (running) {
+            <span class="code-kw">try</span> {
+                GPSLocation loc = queue.take(); <span class="code-cm">// Blocks until data is available</span>
+                gpsDAO.upsertLocation(loc);      <span class="code-cm">// Thread-safe database persist</span>
+            } <span class="code-kw">catch</span> (InterruptedException ignored) {}
+        }
+    }
+}</pre>
+
+    <h3>5.2. Mutual Exclusion (Mutex) &amp; Race Condition Prevention</h3>
+    <p>
+        In <code>GPSLocationDAO</code>, methods updating live coordinates are protected by the <code>synchronized</code> keyword. This ensures a monitor lock on the DAO instance, guaranteeing that concurrent write operations to the same bus record execute sequentially in a critical section, eliminating data corruption.
+    </p>
+
+    <!-- Section: Running Commands -->
+    <h2>6. Execution &amp; Terminal Commands</h2>
+    <table>
+        <thead>
+            <tr>
+                <th style="width: 30%;">Task</th>
+                <th style="width: 40%;">Command (Terminal)</th>
+                <th>Notes</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><strong>One-Click Startup</strong></td>
+                <td><code>.\run.bat</code> or <code>.\START_PROJECT.bat</code></td>
+                <td>Starts MySQL, verifies DB, sets Java environment, and runs Tomcat on port 9090.</td>
+            </tr>
+            <tr>
+                <td><strong>Compile &amp; Package WAR</strong></td>
+                <td><code>mvn clean package -DskipTests</code></td>
+                <td>Compiles all 38 Java classes into <code>target/SmartCampusTransport.war</code>.</td>
+            </tr>
+            <tr>
+                <td><strong>Start MySQL Daemon</strong></td>
+                <td><code>Start-Process "C:\xampp\mysql\bin\mysqld.exe"</code></td>
+                <td>Runs MySQL on port 3306 with XAMPP defaults.</td>
+            </tr>
+            <tr>
+                <td><strong>Access Application</strong></td>
+                <td><code>http://localhost:9090/SmartCampusTransport/login</code></td>
+                <td>Open in any modern browser (Chrome, Edge, Firefox).</td>
+            </tr>
+        </tbody>
+    </table>
+
+</body>
+</html>
