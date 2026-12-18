@@ -1,0 +1,19 @@
+# Dependencies & Build Artifacts
+node_modules/
+target/
+*.class
+*.war
+
+# Logs & Environment
+*.log
+.env
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+
+# Temporary test cookies / scratch outputs
+*cookies*.txt
+*cookie*.txt
+search_*.html
+test_*.txt
