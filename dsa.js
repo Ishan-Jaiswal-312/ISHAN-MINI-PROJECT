@@ -35,6 +35,12 @@ class ScheduleConflictDetector {
         return Math.max(s1, s2) < Math.min(e1, e2);
     }
 
+    static isValidInterval(startStr, endStr) {
+        const s = this.parseToMinutes(startStr);
+        const e = this.parseToMinutes(endStr);
+        return s < e;
+    }
+
     static async busHasConflict(pool, busId, proposedDate, proposedStart, proposedEnd, excludeScheduleId = null) {
         let sql = `SELECT * FROM schedules WHERE bus_id = ? AND schedule_date = ? AND status != 'CANCELLED'`;
         const params = [busId, proposedDate];
@@ -102,6 +108,76 @@ class RouteGraph {
             }
         }
         return result;
+    }
+
+    /**
+     * Shortest hop-by-hop stop path via BFS
+     */
+    findShortestPath(startStopId, targetStopId) {
+        startStopId = parseInt(startStopId, 10);
+        targetStopId = parseInt(targetStopId, 10);
+        if (isNaN(startStopId) || isNaN(targetStopId)) return [];
+        if (startStopId === targetStopId) return [startStopId];
+
+        const visited = new Set([startStopId]);
+        const parent = new Map();
+        const queue = [startStopId];
+
+        while (queue.length > 0) {
+            const curr = queue.shift();
+            const neighbors = this.adjacencyList.get(curr) || new Set();
+            for (const neighbor of neighbors) {
+                if (!visited.has(neighbor)) {
+                    visited.add(neighbor);
+                    parent.set(neighbor, curr);
+                    if (neighbor === targetStopId) {
+                        const path = [targetStopId];
+                        let node = targetStopId;
+                        while (parent.has(node)) {
+                            node = parent.get(node);
+                            path.unshift(node);
+                        }
+                        return path;
+                    }
+                    queue.push(neighbor);
+                }
+            }
+        }
+        return [];
+    }
+
+    /**
+     * Great-circle Haversine distance in kilometers
+     */
+    static haversineKm(lat1, lon1, lat2, lon2) {
+        const R = 6371;
+        const toRad = (deg) => (deg * Math.PI) / 180;
+        const dLat = toRad(lat2 - lat1);
+        const dLon = toRad(lon2 - lon1);
+        const a =
+            Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    /**
+     * Find nearby stops within maxKm using Haversine formula, sorted closest first
+     */
+    static findNearestStops(lat, lng, stops, maxKm = 2.0) {
+        const pLat = parseFloat(lat);
+        const pLng = parseFloat(lng);
+        if (isNaN(pLat) || isNaN(pLng) || !Array.isArray(stops)) return [];
+
+        return stops
+            .map((s) => {
+                const sLat = parseFloat(s.latitude);
+                const sLng = parseFloat(s.longitude);
+                if (isNaN(sLat) || isNaN(sLng)) return null;
+                const distKm = this.haversineKm(pLat, pLng, sLat, sLng);
+                return { ...s, distanceKm: Number(distKm.toFixed(3)) };
+            })
+            .filter((s) => s !== null && s.distanceKm <= maxKm)
+            .sort((a, b) => a.distanceKm - b.distanceKm);
     }
 }
 

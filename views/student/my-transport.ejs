@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Transport | Smart Campus Transport</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+<header class="navbar">
+    <div class="nav-brand">
+        <span class="logo-icon">🚌</span>
+        <div>
+            <span>SmartCampus Transport</span>
+            <span class="college-sub">KLE Technological University</span>
+        </div>
+    </div>
+    <div class="nav-links">
+        <a href="/dashboard" class="nav-link">🏠 Home</a>
+        <a href="/my-transport" class="nav-link active">🚌 My Transport</a>
+        <a href="/timetable" class="nav-link">🕒 Bus Timetable</a>
+        <a href="/notifications" class="nav-link">
+            🔔 Notifications
+            <% if (typeof unreadCount !== 'undefined' && unreadCount > 0) { %>
+                <span class="badge badge-warning" style="margin-left:0.25rem;"><%= unreadCount %></span>
+            <% } %>
+        </a>
+        <a href="/logout" class="nav-link">🚪 Sign Out</a>
+    </div>
+</header>
+
+<div class="container" style="padding-top: 2rem; padding-bottom: 3rem;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem; margin-bottom:1.5rem;">
+        <div>
+            <h1 style="font-size:1.5rem; font-weight:800; color:var(--primary-blue); margin:0;">🚌 My Personal Transport</h1>
+            <p style="color:var(--text-secondary); font-size:0.9rem; margin-top:0.25rem;">
+                Save your regular campus bus and pickup stop for instant daily tracking, timings, and alerts.
+            </p>
+        </div>
+        <% if (selectedBus) { %>
+            <a href="/student/search?busId=<%= selectedBus.bus_id %>" class="btn btn-primary" style="font-weight:700;">
+                📍 Track <%= selectedBus.bus_number %> Live
+            </a>
+        <% } %>
+    </div>
+
+    <% if (savedMsg) { %>
+        <div class="alert alert-success" style="margin-bottom:1.5rem;">
+            <span>✅</span>
+            <div>Your personal bus and pickup stop preferences have been saved.</div>
+        </div>
+    <% } %>
+
+    <div class="grid grid-2" style="gap:1.5rem; align-items:start;">
+        <!-- Left: Preference Configuration Form -->
+        <div class="card">
+            <div class="card-header">
+                <h2 class="card-title">⚙️ Select My Bus &amp; Pickup Stop</h2>
+            </div>
+            <form action="/my-transport" method="post">
+                <div class="form-group">
+                    <label class="form-label" for="myBusSelect">My Regular Bus *</label>
+                    <select id="myBusSelect" name="busId" class="form-control" required>
+                        <option value="">-- Choose Your Bus --</option>
+                        <% for (let b of buses) { %>
+                            <option value="<%= b.bus_id %>" <%= (pref && pref.bus_id === b.bus_id) ? 'selected' : '' %>>
+                                <%= b.bus_number %> — Driver: <%= b.driver_name || 'Assigned' %> (<%= b.status %>)
+                            </option>
+                        <% } %>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="myStopSelect">My Pickup Stop</label>
+                    <select id="myStopSelect" name="stopId" class="form-control">
+                        <option value="">-- Choose Your Pickup Stop (Optional) --</option>
+                        <% for (let s of allStops) { %>
+                            <option value="<%= s.stop_id %>" <%= (pref && pref.stop_id === s.stop_id) ? 'selected' : '' %>>
+                                <%= s.stop_name %><%= s.location ? ' (' + s.location + ')' : '' %>
+                            </option>
+                        <% } %>
+                    </select>
+                </div>
+
+                <button type="submit" class="btn btn-primary" style="width:100%; font-weight:700;">
+                    💾 Save My Transport
+                </button>
+            </form>
+        </div>
+
+        <!-- Right: Assigned Bus Live Overview -->
+        <div class="card">
+            <div class="card-header">
+                <h2 class="card-title">📡 My Bus Status</h2>
+                <% if (selectedBus) { %>
+                    <span class="badge <%= selectedBus.status === 'CANCELLED' ? 'badge-danger' : 'badge-success' %>">
+                        <%= selectedBus.status %>
+                    </span>
+                <% } %>
+            </div>
+
+            <% if (!selectedBus) { %>
+                <div class="empty-state" style="padding:2rem 1rem;">
+                    <div class="empty-state-icon">🚌</div>
+                    <div class="empty-state-text">No personal bus saved yet</div>
+                    <div class="empty-state-subtext">Choose your bus and pickup stop on the left and click Save.</div>
+                </div>
+            <% } else { %>
+                <div class="grid grid-2" style="gap:0.85rem; margin-bottom:1rem;">
+                    <div style="background:#f8fafc; border:1px solid var(--border-color); border-radius:var(--border-radius); padding:0.85rem;">
+                        <div style="font-size:0.72rem; color:var(--text-muted); text-transform:uppercase; font-weight:700;">Vehicle</div>
+                        <div style="font-size:1.25rem; font-weight:800; color:var(--primary-blue); margin-top:0.15rem;"><%= selectedBus.bus_number %></div>
+                    </div>
+                    <div style="background:#f8fafc; border:1px solid var(--border-color); border-radius:var(--border-radius); padding:0.85rem;">
+                        <div style="font-size:0.72rem; color:var(--text-muted); text-transform:uppercase; font-weight:700;">Driver Contact</div>
+                        <div style="font-size:0.95rem; font-weight:700; margin-top:0.15rem;">👨‍✈️ <%= selectedBus.driver_name || 'Assigned' %></div>
+                        <% if (selectedBus.driver_phone) { %>
+                            <div style="font-size:0.8rem; color:var(--text-secondary);">📞 <%= selectedBus.driver_phone %></div>
+                        <% } %>
+                    </div>
+                </div>
+
+                <% if (route) { %>
+                <div style="background:var(--accent-blue-subtle); border:1px solid var(--info-border); border-radius:var(--border-radius); padding:0.85rem 1rem; margin-bottom:1rem; font-size:0.875rem;">
+                    <div><strong>🗺️ Route:</strong> <%= route.route_name %></div>
+                    <div style="color:var(--text-secondary); margin-top:0.2rem;"><%= route.origin %> → <%= route.destination %></div>
+                    <% if (selectedStop) { 
+                        const matchStop = routeStops.find(rs => rs.stop_id === selectedStop.stop_id);
+                    %>
+                    <div style="margin-top:0.4rem; color:var(--primary-blue); font-weight:700;">
+                        📍 Your Stop: <%= selectedStop.stop_name %>
+                        <% if (matchStop && matchStop.arrival_time) { %>
+                            — Scheduled at <%= matchStop.arrival_time %>
+                        <% } %>
+                    </div>
+                    <% } %>
+                </div>
+                <% } %>
+
+                <div style="padding:0.75rem 1rem; border:1px solid var(--border-color); border-radius:var(--border-radius); font-size:0.85rem; margin-bottom:1rem;">
+                    <% if (gpsStatus && gpsStatus.isLive) { %>
+                        <span style="color:#16a34a; font-weight:700;">🟢 Driver Live GPS Active</span>
+                        <span style="color:var(--text-secondary);"> (Updated <%= gpsStatus.diffSeconds %>s ago)</span>
+                    <% } else { %>
+                        <span style="color:#ea580c; font-weight:700;">🟠 Driver Live GPS Inactive</span>
+                        <span style="color:var(--text-secondary);"> (Waiting for driver broadcast)</span>
+                    <% } %>
+                </div>
+
+                <a href="/student/search?busId=<%= selectedBus.bus_id %>" class="btn btn-primary" style="width:100%; font-weight:700;">
+                    🗺️ Open Live GPS Map &amp; Route Stops
+                </a>
+            <% } %>
+        </div>
+    </div>
+
+    <% if (selectedBus && routeStops && routeStops.length > 0) { %>
+    <div class="card" style="margin-top:1.5rem;">
+        <div class="card-header">
+            <h3 class="card-title">🚏 Complete Stop Sequence &amp; Pick-up Timings</h3>
+        </div>
+        <div class="table-container">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Stop Name</th>
+                        <th>Location</th>
+                        <th>Arrival Time</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <% routeStops.forEach((st, idx) => { 
+                        const isMine = selectedStop && selectedStop.stop_id === st.stop_id;
+                    %>
+                    <tr style="<%= isMine ? 'background:#eff6ff; font-weight:700;' : '' %>">
+                        <td><%= idx + 1 %></td>
+                        <td>
+                            <%= st.stop_name %>
+                            <% if (isMine) { %><span class="badge badge-primary" style="margin-left:0.4rem;">MY STOP</span><% } %>
+                        </td>
+                        <td><%= st.location || 'Belagavi' %></td>
+                        <td style="color:var(--primary-blue); font-weight:700;"><%= st.arrival_time || 'Scheduled' %></td>
+                    </tr>
+                    <% }); %>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <% } %>
+
+    <% if (busNotifications && busNotifications.length > 0) { %>
+    <div class="card" style="margin-top:1.5rem;">
+        <div class="card-header">
+            <h3 class="card-title">🔔 Recent Alerts &amp; Updates</h3>
+            <a href="/notifications" class="btn btn-secondary btn-sm">View All</a>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:0.65rem;">
+            <% for (let n of busNotifications) { %>
+            <div style="padding:0.75rem 1rem; background:#f8fafc; border-left:4px solid var(--primary-blue); border-radius:var(--border-radius);">
+                <strong style="color:var(--primary-blue);"><%= n.title %></strong>
+                <div style="font-size:0.85rem; color:var(--text-secondary); margin-top:0.2rem;"><%= n.message %></div>
+            </div>
+            <% } %>
+        </div>
+    </div>
+    <% } %>
+</div>
+
+<footer style="background-color: #ffffff; border-top: 1px solid var(--border-color); padding: 2rem 1rem; text-align: center; color: var(--text-secondary); font-size: 0.85rem;">
+    KLE Technological University &bull; Smart Campus Event Transportation System
+</footer>
+
+<script src="/js/main.js"></script>
+</body>
+</html>

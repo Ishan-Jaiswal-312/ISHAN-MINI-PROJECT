@@ -20,10 +20,14 @@ app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 
 app.use(session({
-    secret: 'smart_campus_transport_secret_key_2026',
+    secret: process.env.SESSION_SECRET || 'smart_campus_transport_secret_key_2026',
     resave: false,
     saveUninitialized: false,
-    cookie: { maxAge: 1000 * 60 * 60 * 24 } // 24 hours
+    cookie: {
+        httpOnly: true,
+        sameSite: 'lax',
+        maxAge: 1000 * 60 * 60 * 24 // 24 hours
+    }
 }));
 
 // Global template variables middleware
@@ -35,17 +39,92 @@ app.use((req, res, next) => {
     next();
 });
 
-// Authentication Guards
+// Safe non-destructive startup schema check (preserves all existing records)
+async function ensureSchemaMigrations() {
+    try {
+        const [cols] = await pool.query(
+            `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'gps_locations' AND COLUMN_NAME = 'is_active'`
+        );
+        if (cols.length === 0) {
+            await pool.query('ALTER TABLE gps_locations ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER longitude');
+        }
+
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS student_preferences (
+                id INT(11) NOT NULL AUTO_INCREMENT,
+                user_id INT(11) NOT NULL,
+                bus_id INT(11) DEFAULT NULL,
+                stop_id INT(11) DEFAULT NULL,
+                updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (id),
+                UNIQUE KEY uk_student_pref_user (user_id),
+                CONSTRAINT fk_pref_user FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE ON UPDATE CASCADE,
+                CONSTRAINT fk_pref_bus FOREIGN KEY (bus_id) REFERENCES buses (bus_id) ON DELETE SET NULL ON UPDATE CASCADE,
+                CONSTRAINT fk_pref_stop FOREIGN KEY (stop_id) REFERENCES stops (stop_id) ON DELETE SET NULL ON UPDATE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        `);
+
+        const [idxRows] = await pool.query(
+            `SELECT INDEX_NAME FROM information_schema.STATISTICS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'schedules' AND INDEX_NAME = 'idx_schedules_bus_date'`
+        );
+        if (idxRows.length === 0) {
+            await pool.query('CREATE INDEX idx_schedules_bus_date ON schedules (bus_id, schedule_date)');
+        }
+    } catch (err) {
+        console.warn('Startup schema migration notice:', err.message);
+    }
+}
+
+function wantsJson(req) {
+    const accept = req.headers.accept || '';
+    const ct = req.headers['content-type'] || '';
+    return req.xhr || accept.includes('application/json') || ct.includes('application/json') || req.path.startsWith('/api/') || req.path.startsWith('/gps');
+}
+
+// Authentication & Role-Based Access Control (RBAC) Guards
 function requireAuth(req, res, next) {
     if (!req.session.user) {
+        if (wantsJson(req)) {
+            return res.status(401).json({ error: 'Authentication required' });
+        }
         return res.redirect('/login');
     }
     next();
 }
 
 function requireAdmin(req, res, next) {
-    if (!req.session.user || req.session.user.role !== 'ADMIN') {
+    if (!req.session.user) {
+        if (wantsJson(req)) {
+            return res.status(401).json({ error: 'Authentication required' });
+        }
         return res.redirect('/login');
+    }
+    if (req.session.user.role !== 'ADMIN' && req.session.user.role !== 'COORDINATOR') {
+        if (wantsJson(req)) {
+            return res.status(403).json({ error: 'Forbidden: Admin or Coordinator access required' });
+        }
+        return res.status(403).send(
+            '<!DOCTYPE html><html><head><title>403 Forbidden</title><link rel="stylesheet" href="/css/style.css"></head><body style="display:flex;align-items:center;justify-content:center;min-height:100vh;"><div class="card" style="max-width:460px;text-align:center;padding:2.5rem;"><div style="font-size:3rem;">🔒</div><h1 style="color:var(--primary-blue);margin:0.5rem 0;">403 — Access Denied</h1><p style="color:var(--text-secondary);margin-bottom:1.25rem;">Admin or Coordinator privileges are required to access this resource.</p><a href="/dashboard" class="btn btn-primary">← Return to Dashboard</a></div></body></html>'
+        );
+    }
+    next();
+}
+
+function requireDriverOrAdmin(req, res, next) {
+    if (!req.session.user) {
+        if (wantsJson(req)) {
+            return res.status(401).json({ error: 'Authentication required: please sign in as Driver or Admin' });
+        }
+        return res.redirect('/login?role=driver');
+    }
+    const allowed = ['DRIVER', 'ADMIN', 'COORDINATOR'];
+    if (!allowed.includes(req.session.user.role)) {
+        if (wantsJson(req)) {
+            return res.status(403).json({ error: 'Forbidden: Authorized driver device required' });
+        }
+        return res.status(403).send('Forbidden: Driver or Admin access required.');
     }
     next();
 }
@@ -120,12 +199,30 @@ app.get('/register', (req, res) => {
 });
 
 app.post('/register', async (req, res) => {
-    const { fullName, srn, username, email, password } = req.body;
+    const { fullName, srn, username, email, password, confirmPassword } = req.body;
+    const fName = fullName ? fullName.trim() : '';
+    const uName = username ? username.trim() : '';
+    const mail = email ? email.trim() : '';
+    const pass = password || '';
+
+    if (!fName || !uName || !mail || pass.length < 6) {
+        return res.status(400).render('register', {
+            error: 'All required fields must be filled and password must be at least 6 characters.',
+            success: null
+        });
+    }
+    if (typeof confirmPassword !== 'undefined' && pass !== confirmPassword) {
+        return res.status(400).render('register', {
+            error: 'Passwords do not match. Please verify your password.',
+            success: null
+        });
+    }
+
     try {
         await pool.query(
             `INSERT INTO users (username, password, role, full_name, email, srn, approved)
              VALUES (?, SHA2(?, 256), 'STUDENT', ?, ?, ?, 1)`,
-            [username.trim(), password, fullName.trim(), email.trim(), srn ? srn.trim().toUpperCase() : null]
+            [uName, pass, fName, mail, srn && srn.trim() ? srn.trim().toUpperCase() : null]
         );
         res.render('register', {
             error: null,
@@ -135,7 +232,7 @@ app.post('/register', async (req, res) => {
         console.error('Registration error:', err);
         let errorMsg = 'Failed to register account.';
         if (err.code === 'ER_DUP_ENTRY') {
-            errorMsg = 'Username or SRN is already registered. Please use a unique username.';
+            errorMsg = 'Username, Email, or SRN is already registered. Please use unique credentials.';
         }
         res.render('register', { error: errorMsg, success: null });
     }
@@ -151,7 +248,7 @@ app.get('/dashboard', requireAuth, async (req, res) => {
         return res.redirect('/driver/gps-sender');
     }
 
-    if (role === 'ADMIN') {
+    if (role === 'ADMIN' || role === 'COORDINATOR') {
         try {
             const [[{ totalEvents }]] = await pool.query('SELECT COUNT(*) AS totalEvents FROM events');
             const [[{ activeEvents }]] = await pool.query("SELECT COUNT(*) AS activeEvents FROM events WHERE status = 'ACTIVE'");
@@ -194,6 +291,19 @@ app.get('/dashboard', requireAuth, async (req, res) => {
     }
 });
 
+// Shared default bus -> daily timetable route mapping (preserved for everyday buses)
+const BUS_TO_ROUTE_MAP = {
+    9: 5,   // Bus 1 -> R1: Indal Route
+    10: 6,  // Bus 2 -> R2: Hanuman Nagar Route
+    3: 7,   // Bus 3 -> R3: Mahantesh Nagar Route
+    4: 8,   // Bus 4 -> R4: Kanabargi Route
+    5: 9,   // Bus 5 -> R5: Shahpur Route
+    7: 10,  // Bus 6 -> R6: Sahyadri Nagar Route
+    11: 11, // Bus 7 -> R7: Samra Route
+    12: 12, // Bus 8 -> R8: Khanapur Route
+    13: 8   // bus9
+};
+
 // ==========================================
 // 3. Student Smart Search Engine
 // ==========================================
@@ -233,18 +343,7 @@ app.get('/student/search', requireAuth, async (req, res) => {
                 
                 // Map bus to route if not from event schedule
                 if (!route && bus) {
-                    const busToRouteMap = {
-                        9: 5,   // Bus 1 -> R1: Indal Route
-                        10: 6,  // Bus 2 -> R2: Hanuman Nagar Route
-                        3: 7,   // Bus 3 -> R3: Mahantesh Nagar Route
-                        4: 8,   // Bus 4 -> R4: Kanabargi Route
-                        5: 9,   // Bus 5 -> R5: Shahpur Route
-                        7: 10,  // Bus 6 -> R6: Sahyadri Nagar Route
-                        11: 11, // Bus 7 -> R7: Samra Route
-                        12: 12, // Bus 8 -> R8: Khanapur Route
-                        13: 8   // bus9
-                    };
-                    const rId = busToRouteMap[bus.bus_id] || bus.bus_id;
+                    const rId = BUS_TO_ROUTE_MAP[bus.bus_id] || bus.bus_id;
                     const [[r]] = await pool.query('SELECT * FROM routes WHERE route_id = ?', [rId]);
                     route = r;
                 }
@@ -305,21 +404,46 @@ app.get('/student/search', requireAuth, async (req, res) => {
                         }
                     }
 
-                    // Alternative buses connecting to campus
+                    // Graph-connected Alternative Routes via DSA RouteGraph BFS
+                    const graph = new RouteGraph();
+                    await graph.buildFromDB(pool);
+                    let nearbyStopIds = [];
+                    if (stops && stops.length > 0) {
+                        for (const s of stops) {
+                            const hops = graph.findNearbyStops(s.stop_id, 2);
+                            for (const h of hops) {
+                                if (!nearbyStopIds.includes(h)) nearbyStopIds.push(h);
+                            }
+                        }
+                    }
+
                     const [alt] = await pool.query(
-                        `SELECT b.*, r.route_name, r.origin, r.destination, sc.arrival_time
+                        `SELECT DISTINCT b.*, r.route_name, r.origin, r.destination, sc.arrival_time, r.route_id
                          FROM schedules sc
                          JOIN buses b ON sc.bus_id = b.bus_id
                          JOIN routes r ON sc.route_id = r.route_id
                          WHERE sc.route_id != ? AND sc.status != 'CANCELLED' AND b.status != 'CANCELLED'
-                         LIMIT 5`,
+                         LIMIT 8`,
                         [routeId]
                     );
-                    alternativeBuses = alt.map(item => ({
-                        bus: { bus_id: item.bus_id, bus_number: item.bus_number, driver_name: item.driver_name, driver_phone: item.driver_phone },
-                        route: { route_name: item.route_name, origin: item.origin, destination: item.destination },
-                        arrivalTime: item.arrival_time
-                    }));
+
+                    // Rank routes connected in the RouteGraph first
+                    const enrichedAlt = [];
+                    for (const item of alt) {
+                        let graphConnected = false;
+                        if (nearbyStopIds.length > 0) {
+                            const [altStops] = await pool.query('SELECT stop_id FROM route_stops WHERE route_id = ?', [item.route_id]);
+                            graphConnected = altStops.some(st => nearbyStopIds.includes(st.stop_id));
+                        }
+                        enrichedAlt.push({
+                            bus: { bus_id: item.bus_id, bus_number: item.bus_number, driver_name: item.driver_name, driver_phone: item.driver_phone },
+                            route: { route_name: item.route_name, origin: item.origin, destination: item.destination },
+                            arrivalTime: item.arrival_time,
+                            graphConnected
+                        });
+                    }
+                    enrichedAlt.sort((a, b) => Number(b.graphConnected) - Number(a.graphConnected));
+                    alternativeBuses = enrichedAlt.slice(0, 5);
                 }
             }
 
@@ -681,6 +805,11 @@ app.post('/routes', requireAdmin, async (req, res) => {
                 'INSERT INTO routes (route_name, origin, destination, description) VALUES (?, ?, ?, ?)',
                 [routeName, origin, destination, description || '']
             );
+            await pool.query(
+                `INSERT INTO notifications (title, message, notification_type, target_role, is_read)
+                 VALUES (?, ?, 'UPDATE', 'ALL', 0)`,
+                [`New Transit Route Added: ${routeName}`, `Route "${routeName}" (${origin} → ${destination}) has been added to campus transit.`]
+            );
         } else if (action === 'addstop') {
             await pool.query(
                 `INSERT INTO route_stops (route_id, stop_id, stop_order, arrival_time)
@@ -688,20 +817,56 @@ app.post('/routes', requireAdmin, async (req, res) => {
                  ON DUPLICATE KEY UPDATE stop_order = VALUES(stop_order), arrival_time = VALUES(arrival_time)`,
                 [routeId, stopId, stopOrder, arrivalTime]
             );
+            const [[r]] = await pool.query('SELECT route_name FROM routes WHERE route_id = ?', [routeId]);
+            const [[st]] = await pool.query('SELECT stop_name FROM stops WHERE stop_id = ?', [stopId]);
+            await pool.query(
+                `INSERT INTO notifications (title, message, notification_type, target_role, is_read)
+                 VALUES (?, ?, 'UPDATE', 'ALL', 0)`,
+                [
+                    `Route Stop Updated: ${r ? r.route_name : 'Campus Route'}`,
+                    `Stop "${st ? st.stop_name : 'Stop'}" added/updated on ${r ? r.route_name : 'route'} with pickup time ${arrivalTime}.`
+                ]
+            );
         } else if (action === 'updatestoptiming') {
             await pool.query(
                 'UPDATE route_stops SET arrival_time = ?, stop_order = ? WHERE route_id = ? AND stop_id = ?',
                 [arrivalTime, stopOrder, routeId, stopId]
             );
+            const [[r]] = await pool.query('SELECT route_name FROM routes WHERE route_id = ?', [routeId]);
+            const [[st]] = await pool.query('SELECT stop_name FROM stops WHERE stop_id = ?', [stopId]);
+            await pool.query(
+                `INSERT INTO notifications (title, message, notification_type, target_role, is_read)
+                 VALUES (?, ?, 'UPDATE', 'ALL', 0)`,
+                [
+                    `Schedule Timing Changed: ${st ? st.stop_name : 'Bus Stop'}`,
+                    `Pickup timing at "${st ? st.stop_name : 'Stop'}" on ${r ? r.route_name : 'route'} updated to ${arrivalTime}.`
+                ]
+            );
         } else if (action === 'removestop') {
+            const [[r]] = await pool.query('SELECT route_name FROM routes WHERE route_id = ?', [routeId]);
+            const [[st]] = await pool.query('SELECT stop_name FROM stops WHERE stop_id = ?', [stopId]);
             await pool.query('DELETE FROM route_stops WHERE route_id = ? AND stop_id = ?', [routeId, stopId]);
+            await pool.query(
+                `INSERT INTO notifications (title, message, notification_type, target_role, is_read)
+                 VALUES (?, ?, 'UPDATE', 'ALL', 0)`,
+                [
+                    `Route Stop Removed: ${r ? r.route_name : 'Campus Route'}`,
+                    `Stop "${st ? st.stop_name : 'Stop'}" has been removed from ${r ? r.route_name : 'route'}.`
+                ]
+            );
         } else if (action === 'createstop') {
             await pool.query(
                 'INSERT INTO stops (stop_name, location, latitude, longitude) VALUES (?, ?, ?, ?)',
-                [stopName, location || 'Campus Stop', latitude || 15.3647, longitude || 75.1240]
+                [stopName, location || 'Campus Stop', latitude || 15.8497, longitude || 74.4977]
             );
         } else if (action === 'delete') {
+            const [[r]] = await pool.query('SELECT route_name FROM routes WHERE route_id = ?', [routeId]);
             await pool.query('DELETE FROM routes WHERE route_id = ?', [routeId]);
+            await pool.query(
+                `INSERT INTO notifications (title, message, notification_type, target_role, is_read)
+                 VALUES (?, ?, 'CANCELLATION', 'ALL', 0)`,
+                [`Route Removed: ${r ? r.route_name : 'Route #' + routeId}`, `Campus route "${r ? r.route_name : 'Route'}" has been discontinued.`]
+            );
         }
         res.redirect('/routes');
     } catch (err) {
@@ -737,6 +902,21 @@ app.post('/schedules', requireAdmin, async (req, res) => {
     const { action, scheduleId, eventId, busId, routeId, scheduleDate, departureTime, arrivalTime } = req.body;
     try {
         if (action === 'create') {
+            if (!ScheduleConflictDetector.isValidInterval(departureTime, arrivalTime)) {
+                const [schedules] = await pool.query('SELECT * FROM schedules ORDER BY schedule_date ASC');
+                const [events] = await pool.query("SELECT * FROM events WHERE status = 'ACTIVE'");
+                const [buses] = await pool.query('SELECT * FROM buses');
+                const [routes] = await pool.query('SELECT * FROM routes');
+
+                return res.status(400).render('admin/schedules', {
+                    schedules,
+                    events,
+                    buses,
+                    routes,
+                    conflictError: `Invalid timing: Departure (${departureTime}) must be earlier than Arrival (${arrivalTime}).`
+                });
+            }
+
             // DSA: Interval Scheduling Conflict Detection
             const hasConflict = await ScheduleConflictDetector.busHasConflict(
                 pool,
@@ -842,15 +1022,18 @@ app.get('/cancellation', requireAdmin, async (req, res) => {
 
 app.post('/cancellation', requireAdmin, async (req, res) => {
     const { action, scheduleId, busId, eventId, replacementBusId, reason } = req.body;
+    const conn = await pool.getConnection();
     try {
         if (action === 'cancel') {
-            // 1. Mark current schedule and bus as CANCELLED
-            await pool.query("UPDATE schedules SET status = 'CANCELLED' WHERE schedule_id = ?", [scheduleId]);
-            await pool.query("UPDATE buses SET status = 'CANCELLED' WHERE bus_id = ?", [busId]);
+            await conn.beginTransaction();
 
-            const [[oldBus]] = await pool.query('SELECT bus_number FROM buses WHERE bus_id = ?', [busId]);
-            const [[ev]] = await pool.query('SELECT event_name FROM events WHERE event_id = ?', [eventId]);
-            const [[origSched]] = await pool.query('SELECT * FROM schedules WHERE schedule_id = ?', [scheduleId]);
+            // 1. Mark current schedule and bus as CANCELLED
+            await conn.query("UPDATE schedules SET status = 'CANCELLED' WHERE schedule_id = ?", [scheduleId]);
+            await conn.query("UPDATE buses SET status = 'CANCELLED' WHERE bus_id = ?", [busId]);
+
+            const [[oldBus]] = await conn.query('SELECT bus_number FROM buses WHERE bus_id = ?', [busId]);
+            const [[ev]] = await conn.query('SELECT event_name FROM events WHERE event_id = ?', [eventId]);
+            const [[origSched]] = await conn.query('SELECT * FROM schedules WHERE schedule_id = ?', [scheduleId]);
 
             let repBus = null;
 
@@ -858,7 +1041,7 @@ app.post('/cancellation', requireAdmin, async (req, res) => {
             if (replacementBusId === 'auto') {
                 if (origSched) {
                     repBus = await ReplacementBusFinder.findReplacement(
-                        pool,
+                        conn,
                         busId,
                         origSched.schedule_date,
                         origSched.departure_time,
@@ -866,21 +1049,20 @@ app.post('/cancellation', requireAdmin, async (req, res) => {
                     );
                 }
             } else if (replacementBusId) {
-                const [[manualBus]] = await pool.query('SELECT * FROM buses WHERE bus_id = ?', [replacementBusId]);
+                const [[manualBus]] = await conn.query('SELECT * FROM buses WHERE bus_id = ?', [replacementBusId]);
                 repBus = manualBus;
             }
 
-            // 3. If replacement bus is found, create active replacement schedule
+            // 3. If replacement bus is found, create active replacement schedule atomically
             if (repBus && origSched) {
-                await pool.query(
+                await conn.query(
                     `INSERT INTO schedules (event_id, bus_id, route_id, schedule_date, departure_time, arrival_time, status)
                      VALUES (?, ?, ?, ?, ?, ?, 'SCHEDULED')`,
                     [eventId, repBus.bus_id, origSched.route_id, origSched.schedule_date, origSched.departure_time, origSched.arrival_time]
                 );
-                await pool.query("UPDATE buses SET status = 'ASSIGNED' WHERE bus_id = ?", [repBus.bus_id]);
+                await conn.query("UPDATE buses SET status = 'ASSIGNED' WHERE bus_id = ?", [repBus.bus_id]);
 
-                // Broadcast replacement notification
-                await pool.query(
+                await conn.query(
                     `INSERT INTO notifications (title, message, notification_type, event_id, bus_id, target_role, is_read)
                      VALUES (?, ?, 'REPLACEMENT', ?, ?, 'ALL', 0)`,
                     [
@@ -891,8 +1073,7 @@ app.post('/cancellation', requireAdmin, async (req, res) => {
                     ]
                 );
             } else {
-                // Broadcast standard cancellation alert
-                await pool.query(
+                await conn.query(
                     `INSERT INTO notifications (title, message, notification_type, event_id, bus_id, target_role, is_read)
                      VALUES (?, ?, 'CANCELLATION', ?, ?, 'ALL', 0)`,
                     [
@@ -903,11 +1084,16 @@ app.post('/cancellation', requireAdmin, async (req, res) => {
                     ]
                 );
             }
+
+            await conn.commit();
         }
         res.redirect('/cancellation');
     } catch (err) {
-        console.error('Post cancellation error:', err);
+        await conn.rollback().catch(() => {});
+        console.error('Post cancellation error (rolled back):', err);
         res.redirect('/cancellation');
+    } finally {
+        conn.release();
     }
 });
 
@@ -919,7 +1105,7 @@ app.get('/notifications', requireAuth, async (req, res) => {
         const [notifications] = await pool.query('SELECT * FROM notifications ORDER BY created_at DESC, notification_id DESC');
         const [[{ unreadCount }]] = await pool.query('SELECT COUNT(*) AS unreadCount FROM notifications WHERE is_read = 0');
 
-        if (req.session.user.role === 'ADMIN') {
+        if (req.session.user.role === 'ADMIN' || req.session.user.role === 'COORDINATOR') {
             res.render('admin/notifications', { notifications, unreadCount });
         } else {
             res.render('student/notifications', { notifications, unreadCount });
@@ -933,7 +1119,7 @@ app.get('/notifications', requireAuth, async (req, res) => {
 app.post('/notifications', requireAuth, async (req, res) => {
     const { action, notificationId, title, message, type } = req.body;
     try {
-        if (action === 'broadcast' && req.session.user.role === 'ADMIN') {
+        if (action === 'broadcast' && (req.session.user.role === 'ADMIN' || req.session.user.role === 'COORDINATOR')) {
             await pool.query(
                 `INSERT INTO notifications (title, message, notification_type, target_role, is_read)
                  VALUES (?, ?, ?, 'ALL', 0)`,
@@ -1073,6 +1259,110 @@ app.get('/api/gate3-concurrency-test', requireAuth, async (req, res) => {
 });
 
 // ==========================================
+// My Transport (Student Personal Bus & Stop Preferences)
+// ==========================================
+app.get('/my-transport', requireAuth, async (req, res) => {
+    try {
+        const userId = req.session.user.userId;
+        const [buses] = await pool.query('SELECT * FROM buses ORDER BY bus_id ASC');
+        const [allStops] = await pool.query('SELECT * FROM stops ORDER BY stop_name ASC');
+        const [[{ unreadCount }]] = await pool.query('SELECT COUNT(*) AS unreadCount FROM notifications WHERE is_read = 0');
+
+        const [prefRows] = await pool.query('SELECT * FROM student_preferences WHERE user_id = ?', [userId]);
+        const pref = prefRows[0] || null;
+
+        let selectedBus = null;
+        let selectedStop = null;
+        let route = null;
+        let routeStops = [];
+        let busNotifications = [];
+        let gpsStatus = null;
+
+        if (pref && pref.bus_id) {
+            const [[b]] = await pool.query('SELECT * FROM buses WHERE bus_id = ?', [pref.bus_id]);
+            selectedBus = b || null;
+        }
+        if (pref && pref.stop_id) {
+            const [[s]] = await pool.query('SELECT * FROM stops WHERE stop_id = ?', [pref.stop_id]);
+            selectedStop = s || null;
+        }
+
+        if (selectedBus) {
+            const [scheds] = await pool.query(
+                'SELECT * FROM schedules WHERE bus_id = ? ORDER BY schedule_id DESC LIMIT 1',
+                [selectedBus.bus_id]
+            );
+            const targetRouteId = (scheds[0] && scheds[0].route_id) || BUS_TO_ROUTE_MAP[selectedBus.bus_id] || selectedBus.bus_id;
+            const [[r]] = await pool.query('SELECT * FROM routes WHERE route_id = ?', [targetRouteId]);
+            route = r || null;
+
+            const [rStops] = await pool.query(
+                `SELECT s.*, rs.arrival_time, rs.stop_order
+                 FROM stops s
+                 JOIN route_stops rs ON s.stop_id = rs.stop_id
+                 WHERE rs.route_id = ?
+                 ORDER BY rs.stop_order ASC`,
+                [targetRouteId]
+            );
+            routeStops = rStops;
+
+            const [notifs] = await pool.query(
+                'SELECT * FROM notifications WHERE bus_id = ? OR bus_id IS NULL ORDER BY created_at DESC, notification_id DESC LIMIT 5',
+                [selectedBus.bus_id]
+            );
+            busNotifications = notifs;
+
+            const [gps] = await pool.query('SELECT * FROM gps_locations WHERE bus_id = ?', [selectedBus.bus_id]);
+            if (gps.length > 0) {
+                const diffSeconds = Math.round((Date.now() - new Date(gps[0].updated_at).getTime()) / 1000);
+                const active = gps[0].is_active !== 0 && diffSeconds < 180;
+                gpsStatus = {
+                    latitude: parseFloat(gps[0].latitude),
+                    longitude: parseFloat(gps[0].longitude),
+                    isLive: active,
+                    diffSeconds
+                };
+            }
+        }
+
+        res.render('student/my-transport', {
+            buses,
+            allStops,
+            pref,
+            selectedBus,
+            selectedStop,
+            route,
+            routeStops,
+            busNotifications,
+            gpsStatus,
+            unreadCount,
+            savedMsg: req.query.saved === '1'
+        });
+    } catch (err) {
+        console.error('Get /my-transport error:', err);
+        res.status(500).send('Database error loading My Transport.');
+    }
+});
+
+app.post('/my-transport', requireAuth, async (req, res) => {
+    const userId = req.session.user.userId;
+    const busId = req.body.busId ? parseInt(req.body.busId, 10) : null;
+    const stopId = req.body.stopId ? parseInt(req.body.stopId, 10) : null;
+    try {
+        await pool.query(
+            `INSERT INTO student_preferences (user_id, bus_id, stop_id)
+             VALUES (?, ?, ?)
+             ON DUPLICATE KEY UPDATE bus_id = VALUES(bus_id), stop_id = VALUES(stop_id)`,
+            [userId, isNaN(busId) ? null : busId, isNaN(stopId) ? null : stopId]
+        );
+        res.redirect('/my-transport?saved=1');
+    } catch (err) {
+        console.error('Post /my-transport error:', err);
+        res.redirect('/my-transport');
+    }
+});
+
+// ==========================================
 // Bus Timetable (Daily Schedule & Routes)
 // ==========================================
 app.get('/timetable', (req, res) => {
@@ -1082,7 +1372,7 @@ app.get('/timetable', (req, res) => {
 // ==========================================
 // 11. Driver GPS Console & REST Endpoints
 // ==========================================
-app.get('/driver/gps-sender', requireAuth, async (req, res) => {
+app.get('/driver/gps-sender', requireDriverOrAdmin, async (req, res) => {
     try {
         const [allBuses] = await pool.query('SELECT * FROM buses ORDER BY bus_id ASC');
         const defaultBusId = req.query.busId ? parseInt(req.query.busId, 10) : 1;
@@ -1097,8 +1387,8 @@ app.get('/driver/gps-sender', requireAuth, async (req, res) => {
     }
 });
 
-// REST POST: Driver streams live coordinates
-app.post('/gps', async (req, res) => {
+// REST POST: Authorized driver streams live coordinates
+app.post('/gps', requireDriverOrAdmin, async (req, res) => {
     let { busId, latitude, longitude } = req.body;
     if (!busId || latitude === undefined || longitude === undefined) {
         return res.status(400).json({ status: 'error', message: 'Missing coordinates' });
@@ -1108,20 +1398,36 @@ app.post('/gps', async (req, res) => {
     const lat = parseFloat(latitude);
     const lng = parseFloat(longitude);
 
-    if (isNaN(bId) || isNaN(lat) || isNaN(lng)) {
+    if (isNaN(bId) || isNaN(lat) || isNaN(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
         return res.status(400).json({ status: 'error', message: 'Invalid coordinates or bus ID' });
     }
 
     try {
         await pool.query(
-            `INSERT INTO gps_locations (bus_id, latitude, longitude, updated_at)
-             VALUES (?, ?, ?, NOW())
-             ON DUPLICATE KEY UPDATE latitude = VALUES(latitude), longitude = VALUES(longitude), updated_at = NOW()`,
+            `INSERT INTO gps_locations (bus_id, latitude, longitude, is_active, updated_at)
+             VALUES (?, ?, ?, 1, NOW())
+             ON DUPLICATE KEY UPDATE latitude = VALUES(latitude), longitude = VALUES(longitude), is_active = 1, updated_at = NOW()`,
             [bId, lat, lng]
         );
-        res.json({ status: 'ok', success: true, busId: bId, latitude: lat, longitude: lng });
+        res.json({ status: 'ok', success: true, busId: bId, latitude: lat, longitude: lng, isLive: true });
     } catch (err) {
         console.error('GPS update error:', err);
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+// REST POST: Stop live location tracking when driver stops sharing
+app.post('/gps/stop', requireDriverOrAdmin, async (req, res) => {
+    const bId = parseInt(req.body.busId, 10);
+    if (isNaN(bId)) {
+        return res.status(400).json({ status: 'error', message: 'Valid busId required' });
+    }
+
+    try {
+        await pool.query('UPDATE gps_locations SET is_active = 0 WHERE bus_id = ?', [bId]);
+        res.json({ status: 'stopped', success: true, busId: bId, isLive: false });
+    } catch (err) {
+        console.error('GPS stop error:', err);
         res.status(500).json({ status: 'error', message: err.message });
     }
 });
@@ -1134,13 +1440,20 @@ app.get('/gps', async (req, res) => {
     }
 
     try {
-        const [rows] = await pool.query('SELECT * FROM gps_locations WHERE bus_id = ?', [busId]);
+        const [rows] = await pool.query(
+            `SELECT g.*, b.bus_number
+             FROM gps_locations g
+             LEFT JOIN buses b ON g.bus_id = b.bus_id
+             WHERE g.bus_id = ?`,
+            [busId]
+        );
         if (rows.length === 0) {
             return res.json({
                 busId: parseInt(busId, 10),
                 latitude: null,
                 longitude: null,
                 isLive: false,
+                freshness: 'Stale',
                 updatedAt: null,
                 message: 'Driver has not started sharing live location yet.'
             });
@@ -1148,16 +1461,26 @@ app.get('/gps', async (req, res) => {
 
         const now = new Date();
         const lastUpdate = new Date(rows[0].updated_at);
-        const diffSeconds = (now.getTime() - lastUpdate.getTime()) / 1000;
-        const isLive = diffSeconds < 180; // Considered actively broadcasting if updated within 3 mins
+        const diffSeconds = Math.max(0, Math.round((now.getTime() - lastUpdate.getTime()) / 1000));
+        const activeFlag = rows[0].is_active === undefined || rows[0].is_active === 1;
+        const isLive = activeFlag && diffSeconds < 180;
+
+        let freshness = 'Stale';
+        if (activeFlag) {
+            if (diffSeconds <= 15) freshness = 'Live';
+            else if (diffSeconds <= 30) freshness = 'Delayed';
+        }
 
         res.json({
             busId: rows[0].bus_id,
+            busNumber: rows[0].bus_number || `Bus ${rows[0].bus_id}`,
             latitude: parseFloat(rows[0].latitude),
             longitude: parseFloat(rows[0].longitude),
             updatedAt: rows[0].updated_at,
-            isLive: isLive,
-            diffSeconds: Math.round(diffSeconds)
+            isLive,
+            isStopped: !activeFlag,
+            freshness,
+            diffSeconds
         });
     } catch (err) {
         console.error('GPS fetch error:', err);
@@ -1166,18 +1489,33 @@ app.get('/gps', async (req, res) => {
 });
 
 // ==========================================
-// 12. Alternative Routes Engine (BFS on Graph)
+// 12. Alternative Routes Engine (Haversine + BFS on Graph)
 // ==========================================
 app.get('/alternative-route', async (req, res) => {
-    const { destinationStopId } = req.query;
-    if (!destinationStopId) {
-        return res.status(400).json({ error: 'destinationStopId is required' });
+    const { destinationStopId, lat, lng } = req.query;
+    if (!destinationStopId && (lat === undefined || lng === undefined)) {
+        return res.status(400).json({ error: 'destinationStopId or lat & lng coordinates required' });
     }
 
     try {
+        const [allStops] = await pool.query('SELECT * FROM stops');
+        let targetStopId = destinationStopId ? parseInt(destinationStopId, 10) : null;
+        let nearestStops = [];
+
+        if (lat !== undefined && lng !== undefined) {
+            nearestStops = RouteGraph.findNearestStops(lat, lng, allStops, 2.0);
+            if (!targetStopId && nearestStops.length > 0) {
+                targetStopId = nearestStops[0].stop_id;
+            }
+        }
+
+        if (!targetStopId) {
+            return res.json({ message: 'No nearby stops found within 2 km.', nearestStops: [], routes: [] });
+        }
+
         const graph = new RouteGraph();
         await graph.buildFromDB(pool);
-        const nearbyStopIds = graph.findNearbyStops(parseInt(destinationStopId, 10), 2);
+        const nearbyStopIds = graph.findNearbyStops(targetStopId, 2);
 
         const [allRoutes] = await pool.query('SELECT * FROM routes');
         const results = [];
@@ -1190,7 +1528,7 @@ app.get('/alternative-route', async (req, res) => {
                 [r.route_id]
             );
 
-            const isAlt = stops.some(s => nearbyStopIds.includes(s.stop_id) || s.stop_id === parseInt(destinationStopId, 10));
+            const isAlt = stops.some(s => nearbyStopIds.includes(s.stop_id) || s.stop_id === targetStopId);
             if (isAlt) {
                 results.push({
                     routeId: r.route_id,
@@ -1202,6 +1540,10 @@ app.get('/alternative-route', async (req, res) => {
             }
         }
 
+        // Preserve array response when queried with legacy ?destinationStopId= param, or wrap when lat/lng supplied
+        if (lat !== undefined && lng !== undefined) {
+            return res.json({ targetStopId, nearestStops, routes: results });
+        }
         res.json(results);
     } catch (err) {
         console.error('Alternative route BFS error:', err);
@@ -1212,10 +1554,12 @@ app.get('/alternative-route', async (req, res) => {
 // ==========================================
 // Server Start
 // ==========================================
-app.listen(PORT, () => {
-    console.log(`=======================================================`);
-    console.log(`  Smart Campus Transport - Node.js Server Active`);
-    console.log(`  Port: http://localhost:${PORT}`);
-    console.log(`  MySQL Database: smart_campus_transport (Port 3306)`);
-    console.log(`=======================================================`);
+ensureSchemaMigrations().then(() => {
+    app.listen(PORT, () => {
+        console.log(`=======================================================`);
+        console.log(`  Smart Campus Transport - Node.js Server Active`);
+        console.log(`  Port: http://localhost:${PORT}`);
+        console.log(`  MySQL Database: smart_campus_transport (Port 3306)`);
+        console.log(`=======================================================`);
+    });
 });

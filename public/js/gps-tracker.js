@@ -264,9 +264,15 @@ async function pollGPSLocation(busId, busNumber) {
         moveBusMarker(data.latitude, data.longitude, data.updatedAt);
       }
 
-      if (data.isLive === false) {
-        if (statusEl) statusEl.innerHTML = `🟠 <strong style="color:#ea580c;">Driver Broadcast Inactive</strong> (Last signal: ${data.diffSeconds ? Math.round(data.diffSeconds/60) + ' min ago' : 'Recently'})`;
+      if (data.isStopped) {
+        if (statusEl) statusEl.innerHTML = `🔴 <strong style="color:#dc2626;">Driver Stopped Sharing (${data.busNumber || busNumber})</strong>`;
+        if (dotEl) { dotEl.style.background = '#dc2626'; dotEl.style.boxShadow = 'none'; }
+      } else if (data.isLive === false) {
+        if (statusEl) statusEl.innerHTML = `🟠 <strong style="color:#ea580c;">Signal Stale (${data.busNumber || busNumber})</strong> (Last fix: ${data.diffSeconds ? Math.round(data.diffSeconds/60) + ' min ago' : 'Recently'})`;
         if (dotEl) { dotEl.style.background = '#ea580c'; dotEl.style.boxShadow = 'none'; }
+      } else if (data.freshness === 'Delayed') {
+        if (statusEl) statusEl.innerHTML = `🟡 <strong style="color:#d97706;">SIGNAL DELAYED (${data.busNumber || busNumber})</strong> (${data.diffSeconds}s ago)`;
+        if (dotEl) { dotEl.style.background = '#d97706'; dotEl.style.boxShadow = 'none'; }
       }
     } else {
       if (statusEl) statusEl.innerHTML = `⏳ <strong style="color:#ea580c;">Waiting for Driver (${busNumber}) to start live location sharing...</strong>`;
@@ -409,7 +415,7 @@ function startSendingGPS(busId) {
   console.log('[GPS Driver] Active broadcaster for Bus:', busId);
 }
 
-function stopSendingGPS() {
+async function stopSendingGPS(busId) {
   if (geoWatchId !== null) {
     navigator.geolocation.clearWatch(geoWatchId);
     geoWatchId = null;
@@ -419,6 +425,17 @@ function stopSendingGPS() {
     gpsHeartbeatInterval = null;
   }
   isSendingGPS = false;
+  if (busId) {
+    try {
+      await fetch('/gps/stop', {
+        method: 'POST',
+        body: new URLSearchParams({ busId }),
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+      });
+    } catch (e) {
+      console.warn('[GPS Stop Notify]:', e.message);
+    }
+  }
   updateDriverStatus('GPS Paused / Stopped', 'red');
   showToast('GPS transmission stopped.', 'info');
 }
@@ -532,6 +549,11 @@ async function transmitCoordinatesToServer(busId, latitude, longitude) {
       body: params,
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
     });
+
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(errData.error || errData.message || `HTTP ${response.status}`);
+    }
 
     const result = await response.json();
     if (result.status === 'ok' || result.success) {

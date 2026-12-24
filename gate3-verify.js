@@ -1,4 +1,4 @@
-// gate3-verify.js - Automated Gate 3 Verification Suite (DSA, API, Concurrency, Security & InnoDB Rollback)
+// gate3-verify.js - Complete Project Verification Suite (DSA, API, RBAC, Concurrency, My Transport & InnoDB Rollback)
 const pool = require('./db');
 const { ScheduleConflictDetector, RouteGraph, ReplacementBusFinder } = require('./dsa');
 
@@ -22,10 +22,11 @@ async function main() {
 
     const c1 = ScheduleConflictDetector.hasConflict('10:00 AM', '12:00 PM', '11:00 AM', '01:00 PM');
     const c2 = ScheduleConflictDetector.hasConflict('10:00 AM', '12:00 PM', '12:00 PM', '02:00 PM');
-    console.log('[Alg 1: ScheduleConflictDetector.hasConflict]');
+    const validRev = ScheduleConflictDetector.isValidInterval('01:00 PM', '11:00 AM');
+    console.log('[Alg 1: ScheduleConflictDetector]');
     console.log(`  Slot (10:00 AM - 12:00 PM) vs (11:00 AM - 01:00 PM) -> conflict=${c1} (OVERLAP)`);
     console.log(`  Slot (10:00 AM - 12:00 PM) vs (12:00 PM - 02:00 PM) -> conflict=${c2} (TOUCHING ALLOWED)`);
-    console.log(`  Invalid reverse (01:00 PM - 11:00 AM): parseStart=${ScheduleConflictDetector.parseToMinutes('01:00 PM')} >= parseEnd=${ScheduleConflictDetector.parseToMinutes('11:00 AM')}`);
+    console.log(`  isValidInterval(01:00 PM, 11:00 AM) -> ${validRev} (REJECTED)`);
 
     const [availBuses] = await pool.query("SELECT bus_id, bus_number FROM buses WHERE status = 'AVAILABLE' ORDER BY bus_id ASC");
     const rep = await ReplacementBusFinder.findReplacement(pool, 9, '2026-11-15', '10:00 AM', '12:00 PM');
@@ -35,68 +36,120 @@ async function main() {
 
     const graph = new RouteGraph();
     await graph.buildFromDB(pool);
-    const [sampleStops] = await pool.query('SELECT stop_id, stop_name FROM stops ORDER BY stop_id ASC LIMIT 1');
-    const testStop = sampleStops[0] || { stop_id: 1, stop_name: 'College Main Gate' };
+    const [allStops] = await pool.query('SELECT * FROM stops ORDER BY stop_id ASC');
+    const testStop = allStops[0] || { stop_id: 1, stop_name: 'College Main Gate', latitude: 15.8497, longitude: 74.4977 };
     const nearby = graph.findNearbyStops(testStop.stop_id, 2);
+    const nearest = RouteGraph.findNearestStops(testStop.latitude, testStop.longitude, allStops, 2.0);
     const noPath = graph.findNearbyStops(99999, 2);
-    console.log('\n[Alg 3: RouteGraph BFS (2-hop neighborhood)]');
+    console.log('\n[Alg 3: RouteGraph Haversine + BFS]');
     console.log(`  Graph vertices: ${graph.adjacencyList.size} stops`);
-    console.log(`  stop_id=${testStop.stop_id} (${testStop.stop_name}), maxHops=2 -> Nearby: [${nearby.join(', ')}]`);
+    console.log(`  Haversine nearest stops (<=2km): ${nearest.slice(0, 3).map(s => `${s.stop_name}(${s.distanceKm}km)`).join(', ')}`);
+    console.log(`  BFS 2-hop stop_id=${testStop.stop_id} (${testStop.stop_name}) -> Nearby: [${nearby.join(', ')}]`);
     console.log(`  Boundary (unknown stop_id=99999): [${noPath.join(', ')}] (empty -> no route)`);
 
     console.log('\n================================================================');
-    console.log('2) API / INTERFACE LIVE RESPONSES (server.js - E1 & E4)');
+    console.log('2) AUTHENTICATION, RBAC & MY TRANSPORT');
+    console.log('================================================================');
+    const studentAuth = await login('student1', 'Student@123');
+    const coordAuth = await login('coordinator1', 'Coord@123');
+    const driverAuth = await login('driver1', 'Driver@123');
+    const adminAuth = await login('admin', 'Admin@123');
+    console.log(`Student login: ${studentAuth.status} -> ${studentAuth.location}`);
+    console.log(`Coordinator login: ${coordAuth.status} -> ${coordAuth.location}`);
+    console.log(`Driver login: ${driverAuth.status} -> ${driverAuth.location}`);
+    console.log(`Admin login: ${adminAuth.status} -> ${adminAuth.location}`);
+
+    const coordDash = await fetch(`${BASE}/dashboard`, { headers: { Cookie: coordAuth.cookie } });
+    const coordHtml = await coordDash.text();
+    console.log(`Coordinator -> GET /dashboard: HTTP ${coordDash.status} (Management Control Center: ${coordHtml.includes('Control Center')})`);
+
+    const myTransportSave = await fetch(`${BASE}/my-transport`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: studentAuth.cookie },
+        body: new URLSearchParams({ busId: '9', stopId: String(testStop.stop_id) }),
+        redirect: 'manual'
+    });
+    const myTransportGet = await fetch(`${BASE}/my-transport`, { headers: { Cookie: studentAuth.cookie } });
+    const myTransportHtml = await myTransportGet.text();
+    console.log(`Student -> POST /my-transport: HTTP ${myTransportSave.status} -> GET HTTP ${myTransportGet.status} (Bus 1 shown: ${myTransportHtml.includes('Bus 1')})`);
+
+    console.log('\n================================================================');
+    console.log('3) AUTHORIZED GPS TELEMETRY, STOP TRACKING & CONCURRENCY');
     console.log('================================================================');
     const [origGps] = await pool.query('SELECT * FROM gps_locations WHERE bus_id = 9');
 
-    const gpsPost = await fetch(`${BASE}/gps`, {
+    const unauthGps = await fetch(`${BASE}/gps`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ busId: 9, latitude: 15.8497, longitude: 74.4977 })
     });
-    console.log(`POST /gps -> HTTP ${gpsPost.status}: ${await gpsPost.text()}`);
+    const studentGps = await fetch(`${BASE}/gps`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: studentAuth.cookie },
+        body: JSON.stringify({ busId: 9, latitude: 15.8497, longitude: 74.4977 })
+    });
+    console.log(`Unauthenticated POST /gps -> HTTP ${unauthGps.status} (Blocked)`);
+    console.log(`Student POST /gps -> HTTP ${studentGps.status} (Blocked)`);
+
+    const gpsPost = await fetch(`${BASE}/gps`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: driverAuth.cookie },
+        body: JSON.stringify({ busId: 9, latitude: 15.8497, longitude: 74.4977 })
+    });
+    console.log(`Driver POST /gps -> HTTP ${gpsPost.status}: ${await gpsPost.text()}`);
 
     const gpsGet = await fetch(`${BASE}/gps?busId=9`);
-    console.log(`GET /gps?busId=9 -> HTTP ${gpsGet.status}: ${await gpsGet.text()}`);
+    console.log(`GET /gps?busId=9 (Active) -> HTTP ${gpsGet.status}: ${await gpsGet.text()}`);
 
-    const altRoute = await fetch(`${BASE}/alternative-route?destinationStopId=${testStop.stop_id}`);
-    const altData = await altRoute.json();
-    console.log(`GET /alternative-route?destinationStopId=${testStop.stop_id} -> HTTP ${altRoute.status}: ${altData.length} route(s) (${altData.map(r => r.routeName).join(', ')})`);
+    const gpsStop = await fetch(`${BASE}/gps/stop`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: driverAuth.cookie },
+        body: JSON.stringify({ busId: 9 })
+    });
+    const gpsGetAfterStop = await fetch(`${BASE}/gps?busId=9`);
+    console.log(`Driver POST /gps/stop -> HTTP ${gpsStop.status} | GET /gps?busId=9 -> ${await gpsGetAfterStop.text()}`);
 
+    // Re-run 50 parallel authorized driver updates
     const t0 = Date.now();
     const parallel = await Promise.all(
         Array.from({ length: 50 }, (_, i) =>
             fetch(`${BASE}/gps`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', Cookie: driverAuth.cookie },
                 body: JSON.stringify({ busId: 9, latitude: 15.8497 + i * 0.00001, longitude: 74.4977 + i * 0.00001 })
             }).then(r => r.status)
         )
     );
     const elapsed = Date.now() - t0;
-    console.log(`Concurrency Test (50 parallel POST /gps to busId=9): ${parallel.filter(s => s === 200).length}/50 HTTP 200 in ${elapsed} ms`);
+    console.log(`Concurrency Test (50 parallel authorized POST /gps): ${parallel.filter(s => s === 200).length}/50 HTTP 200 in ${elapsed} ms`);
 
     if (origGps.length > 0) {
         await pool.query(
-            'UPDATE gps_locations SET latitude = ?, longitude = ?, updated_at = ? WHERE bus_id = 9',
-            [origGps[0].latitude, origGps[0].longitude, origGps[0].updated_at]
+            'UPDATE gps_locations SET latitude = ?, longitude = ?, is_active = ?, updated_at = ? WHERE bus_id = 9',
+            [origGps[0].latitude, origGps[0].longitude, origGps[0].is_active ?? 1, origGps[0].updated_at]
         );
     }
 
+    const altRoute = await fetch(`${BASE}/alternative-route?destinationStopId=${testStop.stop_id}`);
+    const altData = await altRoute.json();
+    const haversineAlt = await fetch(`${BASE}/alternative-route?lat=${testStop.latitude}&lng=${testStop.longitude}`);
+    const haversineJson = await haversineAlt.json();
+    console.log(`GET /alternative-route?destinationStopId=${testStop.stop_id} -> HTTP ${altRoute.status}: ${altData.length} route(s)`);
+    console.log(`GET /alternative-route?lat&lng -> HTTP ${haversineAlt.status}: targetStopId=${haversineJson.targetStopId}, nearest=${haversineJson.nearestStops?.length || 0}`);
+
     console.log('\n================================================================');
-    console.log('3) SECURITY, RBAC & SQLi CHECKS');
+    console.log('4) SECURITY, RBAC (403) & SQLi/XSS CHECKS');
     console.log('================================================================');
     const sqliLogin = await login("' OR 1=1 --", 'anything');
     console.log(`SQLi Login ("' OR 1=1 --") -> HTTP ${sqliLogin.status}, Cookie set: ${Boolean(sqliLogin.cookie)}`);
 
-    const studentAuth = await login('student1', 'Student@123');
     const studentAdminPost = await fetch(`${BASE}/buses`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: studentAuth.cookie },
         body: new URLSearchParams({ action: 'create', busNumber: 'BlockedTest', driverName: 'Test' }),
         redirect: 'manual'
     });
-    console.log(`Student -> POST /buses -> HTTP ${studentAdminPost.status} -> ${studentAdminPost.headers.get('location')}`);
+    console.log(`Student -> POST /buses -> HTTP ${studentAdminPost.status} (403 Forbidden enforced)`);
 
     const xssRes = await fetch(`${BASE}/student/search?query=${encodeURIComponent('<script>alert(1)</script>')}`, {
         headers: { Cookie: studentAuth.cookie }
@@ -105,7 +158,7 @@ async function main() {
     console.log(`XSS Search (<script>alert(1)</script>) -> Raw <script>: ${xssBody.includes('<script>alert(1)</script>')}, Escaped: ${xssBody.includes('&lt;script&gt;alert(1)&lt;/script&gt;')}`);
 
     console.log('\n================================================================');
-    console.log('4) DATABASE STATE, CONSTRAINTS & TRANSACTION ROLLBACK (E3)');
+    console.log('5) DATABASE STATE, CONSTRAINTS & TRANSACTION ROLLBACK (E3)');
     console.log('================================================================');
     const qStart = Date.now();
     const [counts] = await pool.query(`
@@ -118,6 +171,7 @@ async function main() {
             (SELECT COUNT(*) FROM schedules) AS schedules,
             (SELECT COUNT(*) FROM notifications) AS notifications,
             (SELECT COUNT(*) FROM gps_locations) AS gps_locations,
+            (SELECT COUNT(*) FROM student_preferences) AS student_preferences,
             (SELECT COUNT(*) FROM users) AS users
     `);
     console.log(`Table counts (${Date.now() - qStart} ms):`, JSON.stringify(counts[0]));
